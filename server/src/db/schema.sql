@@ -6,8 +6,8 @@
 -- 1. Create database if it does not already exist
 CREATE DATABASE IF NOT EXISTS staynight_db
   CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
+  COLLATE utf8mb4_0900_ai_ci --By default collate for MYSQL 8.0 and newer 
+  -- Case Sensitive is decide in here ci (case insesivite)
 USE staynight_db;
 
 -- 2. Users table (Customer & Hostel Owner)
@@ -17,9 +17,9 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(191) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   phone VARCHAR(20) NOT NULL,
-  role ENUM('customer', 'owner') NOT NULL DEFAULT 'customer',
+  role ENUM('customer', 'owner') NOT NULL DEFAULT 'customer', -- Labels (role col)  
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
+);
 
 -- 3. Rooms table (Listed by Hostel Owners)
 CREATE TABLE IF NOT EXISTS rooms (
@@ -34,11 +34,11 @@ CREATE TABLE IF NOT EXISTS rooms (
   longitude DECIMAL(10, 7) NOT NULL,
   is_available BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE, -- if parent elment which is user-> id this rooms also deleted 
   INDEX idx_rooms_city (city),
   INDEX idx_rooms_price (price_per_night),
   INDEX idx_rooms_owner (owner_id)
-) ENGINE=InnoDB;
+);
 
 -- 4. Room Images table (Up to 5 images per room)
 CREATE TABLE IF NOT EXISTS room_images (
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS room_images (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE,
   INDEX idx_room_images_room (room_id)
-) ENGINE=InnoDB;
+);
 
 -- 5. Places table (Exam centers, colleges, railway stations, airports, attractions)
 CREATE TABLE IF NOT EXISTS places (
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS places (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_places_city (city),
   INDEX idx_places_type (type)
-) ENGINE=InnoDB;
+);
 
 -- 6. Bookings table (Customer room reservations + Razorpay payments)
 CREATE TABLE IF NOT EXISTS bookings (
@@ -79,4 +79,4 @@ CREATE TABLE IF NOT EXISTS bookings (
   INDEX idx_bookings_dates (room_id, check_in, check_out),
   INDEX idx_bookings_customer (customer_id),
   INDEX idx_bookings_status (status)
-) ENGINE=InnoDB;
+);

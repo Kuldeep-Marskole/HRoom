@@ -4,6 +4,14 @@ const dotenv = require('dotenv');
 // Load environment variables
 dotenv.config();
 
+// For check of .env variable are available 
+if (!process.env.DB_PASSWORD) {
+  throw new Error("DB_PASSWORD is not defined in environment variable");
+}
+if (!process.env.DB_PORT) {
+  throw new Error("DB_PORT is not defined in environment variable");
+}
+
 /**
  * MySQL Connection Pool
  * Using connection pool is best practice for Node.js + Express:

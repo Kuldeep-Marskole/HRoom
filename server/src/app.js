@@ -1,20 +1,20 @@
 const express = require('express');
-const cors = require('cors');
+const cors = require('cors'); // for backend and frontend connection 
 const { pool } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 
 // 1. CORS Configuration
-const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173'; 
 app.use(cors({
   origin: [allowedOrigin, 'http://localhost:5173', 'http://127.0.0.1:5173'],
   credentials: true
 }));
 
 // 2. Request body parsers
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json()); // to read .json 
+app.use(express.urlencoded({ extended: true })); // 
 
 // 3. Simple logger middleware
 app.use((req, res, next) => {
@@ -27,8 +27,9 @@ app.use((req, res, next) => {
 app.get('/api/health', async (req, res) => {
   let dbStatus = 'disconnected';
   try {
-    const [rows] = await pool.query('SELECT 1 + 1 AS solution');
-    if (rows && rows[0]?.solution === 2) {
+    const [rows] = await pool.query('SELECT 1 + 1 AS solution');  // SELECT 1+1  always return ans array to us. 
+    // Check if the array has data, then check the solution
+    if (rows.length > 0 && rows[0].solution === 2) { //  rows = [ { solution: 2 } ]  // This is an Array containing one Object
       dbStatus = 'connected';
     }
   } catch (error) {
