@@ -1,0 +1,22 @@
+{
+  "name": "staynight",
+  "version": "1.0.0",
+  "description": "StayNight - Budget short-stay room finder for India (College Project)",
+  "scripts": {
+    "server": "npm run dev --prefix server",
+    "client": "npm run dev --prefix client",
+    "migrate": "npm run migrate --prefix server",
+    "seed": "npm run seed --prefix server",
+    "install:all": "npm install --prefix server && npm install --prefix client"
+  },
+  "keywords": [
+    "rooms",
+    "budget-stay",
+    "hostel",
+    "express",
+    "react",
+    "mysql"
+  ],
+  "author": "",
+  "license": "ISC"
+}
