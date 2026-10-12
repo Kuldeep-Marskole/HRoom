@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(191) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   phone VARCHAR(20) NOT NULL,
-  role ENUM('customer', 'owner') NOT NULL DEFAULT 'customer', -- Labels (role col)  
+  gender ENUM('male', 'female', 'other') DEFAULT NULL,
+  role ENUM('customer', 'owner') NOT NULL DEFAULT 'customer',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -33,11 +34,13 @@ CREATE TABLE IF NOT EXISTS rooms (
   latitude DECIMAL(10, 7) NOT NULL,
   longitude DECIMAL(10, 7) NOT NULL,
   is_available BOOLEAN NOT NULL DEFAULT TRUE,
+  gender_allowed ENUM('male', 'female', 'any') NOT NULL DEFAULT 'any',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE, -- if parent elment which is user-> id this rooms also deleted 
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_rooms_city (city),
   INDEX idx_rooms_price (price_per_night),
-  INDEX idx_rooms_owner (owner_id)
+  INDEX idx_rooms_owner (owner_id),
+  INDEX idx_rooms_gender (gender_allowed)
 );
 
 -- 4. Room Images table (Up to 5 images per room)

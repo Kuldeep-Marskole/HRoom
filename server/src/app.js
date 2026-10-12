@@ -23,13 +23,18 @@ app.use((req, res, next) => {
   next();
 });
 
+const path = require('path');
+const apiRoutes = require('./routes');
+
+// Serve uploaded room images statically
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+
 // 4. API Health Check Route
 app.get('/api/health', async (req, res) => {
   let dbStatus = 'disconnected';
   try {
-    const [rows] = await pool.query('SELECT 1 + 1 AS solution');  // SELECT 1+1  always return ans array to us. 
-    // Check if the array has data, then check the solution
-    if (rows.length > 0 && rows[0].solution === 2) { //  rows = [ { solution: 2 } ]  // This is an Array containing one Object
+    const [rows] = await pool.query('SELECT 1 + 1 AS solution');
+    if (rows.length > 0 && rows[0].solution === 2) {
       dbStatus = 'connected';
     }
   } catch (error) {
@@ -40,7 +45,7 @@ app.get('/api/health', async (req, res) => {
     success: true,
     message: 'StayNight Backend API is running smoothly',
     version: '1.0.0',
-    phase: 'Phase 1 - Project Setup & DB Schema',
+    phase: 'Phase 2 - Authentication & Owner Room Listing',
     environment: process.env.NODE_ENV || 'development',
     database: dbStatus,
     timestamp: new Date().toISOString()
@@ -51,11 +56,18 @@ app.get('/api/health', async (req, res) => {
 app.get('/', (req, res) => {
   res.json({
     message: 'Welcome to StayNight API - Budget short-stay room finder for India',
-    healthCheck: '/api/health'
+    healthCheck: '/api/health',
+    endpoints: {
+      auth: '/api/auth (register, login, me)',
+      rooms: '/api/rooms (list, details, my-rooms, create, update, delete)'
+    }
   });
 });
 
-// 5. Centralized Error Handler
+// 5. Mount API Routes
+app.use('/api', apiRoutes);
+
+// 6. Centralized Error Handler
 app.use(errorHandler);
 
 module.exports = app;

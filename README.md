@@ -23,18 +23,29 @@ HRooms/
 │   ├── .env.example             # Environment template
 │   ├── .env                     # Local environment config
 │   ├── server.js                # Server entry point (starts Express on :5000)
+│   ├── uploads/                 # Local uploaded images directory (static)
 │   └── src/
 │       ├── app.js               # Express app config (CORS, body-parser, routes)
 │       ├── config/
-│       │   └── db.js            # MySQL connection pool (mysql2/promise)
+│       │   ├── db.js            # MySQL connection pool (mysql2/promise)
+│       │   └── cloudinary.js    # Cloudinary config with fallback to local storage
 │       ├── db/
 │       │   ├── schema.sql       # Table definitions & relational constraints
 │       │   ├── migrate.js       # Migration runner (creates DB and tables)
 │       │   └── seed.js          # Seed places (exam centers, colleges, stations)
-│       ├── controllers/         # (Phase 2: Auth & room controllers)
-│       ├── middleware/          # Central error handler & JWT auth middleware
-│       ├── models/              # Data query helpers
-│       └── routes/              # Express API route modules
+│       ├── controllers/
+│       │   ├── authController.js# Register, login, user session
+│       │   └── roomController.js# Create room, get my rooms, update, delete
+│       ├── middleware/
+│       │   ├── auth.js          # Central JWT auth & RBAC (Owner/Customer)
+│       │   ├── errorHandler.js  # Centralized error handler
+│       │   └── upload.js        # Multer image upload + Cloudinary/local fallback
+│       ├── models/
+│       │   ├── userModel.js     # User SQL queries
+│       │   └── roomModel.js     # Room & Room Images SQL queries
+│       └── routes/
+│           ├── authRoutes.js    # /api/auth routes
+│           └── roomRoutes.js    # /api/rooms routes
 │
 └── client/                      # React (Vite) Frontend
     ├── package.json             # React, React Router, Axios, Lucide
@@ -44,13 +55,21 @@ HRooms/
         ├── index.css            # Mobile-first clean stylesheet
         ├── main.jsx             # React DOM entry point
         ├── App.jsx              # Main routing & application layout
+        ├── context/
+        │   └── AuthContext.jsx  # React Context for user authentication state
         ├── components/
-        │   ├── Navbar.jsx       # Header & navigation bar
-        │   └── Footer.jsx       # Footer component
+        │   ├── Navbar.jsx       # Header & navigation bar with role badges
+        │   ├── Footer.jsx       # Footer component
+        │   └── ProtectedRoute.jsx # Role-based route guard
         ├── pages/
-        │   └── Home.jsx         # Landing page & Phase 1 verification dashboard
+        │   ├── Home.jsx         # Landing page & status dashboard
+        │   ├── Login.jsx        # Login page with demo auto-fill shortcuts
+        │   ├── Register.jsx     # Registration page with Customer/Owner switch
+        │   ├── OwnerDashboard.jsx # Hostel Owner room management portal
+        │   ├── AddRoom.jsx      # Room onboarding form with image upload
+        │   └── RoomDetail.jsx   # Single room preview & gallery
         └── services/
-            └── api.js           # Axios instance with interceptors
+            └── api.js           # Axios instance with auth & room services
 ```
 
 ---
@@ -58,15 +77,36 @@ HRooms/
 ## 🗄️ Database Tables (`staynight_db`)
 
 1. **`users`**:
-   - `id`, `name`, `email`, `password_hash`, `phone`, `role` (`customer` | `owner`), `created_at`
+   - `id`, `name`, `email`, `password_hash`, `phone`, `gender` (`male` | `female` | `other`), `role` (`customer` | `owner`), `created_at`
 2. **`rooms`**:
-   - `id`, `owner_id` (FK ➔ `users.id`), `title`, `description`, `price_per_night`, `address`, `city`, `latitude`, `longitude`, `is_available`, `created_at`
+   - `id`, `owner_id` (FK ➔ `users.id`), `title`, `description`, `price_per_night`, `address`, `city`, `latitude`, `longitude`, `is_available`, `gender_allowed` (`male` | `female` | `any`), `created_at`
 3. **`room_images`**:
    - `id`, `room_id` (FK ➔ `rooms.id`), `image_url`, `created_at`
 4. **`places`**:
    - `id`, `name`, `type` (`exam_center` | `college` | `railway` | `airport` | `attraction`), `city`, `latitude`, `longitude`, `created_at`
 5. **`bookings`**:
    - `id`, `room_id` (FK ➔ `rooms.id`), `customer_id` (FK ➔ `users.id`), `check_in`, `check_out`, `total_amount`, `status` (`pending` | `confirmed` | `cancelled`), `payment_id`, `created_at`
+
+---
+
+## 📡 Phase 2 API Endpoints
+
+### 🔐 Authentication (`/api/auth`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Register as `customer` (student) or `owner` (hostel owner) |
+| `POST` | `/api/auth/login` | Public | Log in with email & password, receives JWT token |
+| `GET` | `/api/auth/me` | Protected | Fetch current logged-in user details |
+
+### 🏨 Room Management (`/api/rooms`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/rooms` | Public | List available rooms with city/price/gender filters |
+| `GET` | `/api/rooms/:id` | Public | Single room details with images & host contact info |
+| `GET` | `/api/rooms/my-rooms` | Owner Only | Get all rooms listed by the logged-in owner |
+| `POST` | `/api/rooms` | Owner Only | List a new room (supports up to 5 image uploads or URLs) |
+| `PUT` | `/api/rooms/:id` | Owner Only | Update room details or toggle availability |
+| `DELETE` | `/api/rooms/:id` | Owner Only | Delete room listing and associated images |
 
 ---
 
@@ -107,4 +147,4 @@ npm run dev --prefix server
 npm run dev --prefix client
 ```
 
-Visit **http://localhost:5173** to view the live app and check the Phase 1 system health status!
+Visit **http://localhost:5173** to view the live app, log in as student/owner, and test room listings!
