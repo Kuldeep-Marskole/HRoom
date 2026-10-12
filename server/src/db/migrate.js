@@ -46,7 +46,7 @@ async function runMigration() {
     console.log(`      Found ${tableNames.length} tables in '${dbName}':`);
     tableNames.forEach((t) => console.log(`        ✔ ${t}`));
 
-    const expectedTables = ['users', 'rooms', 'room_images', 'places', 'bookings'];
+    const expectedTables = ['users', 'rooms', 'room_images', 'places', 'bookings', 'refresh_tokens'];
     const missing = expectedTables.filter((t) => !tableNames.includes(t));
 
     if (missing.length === 0) {

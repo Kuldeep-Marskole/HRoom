@@ -86,6 +86,8 @@ HRooms/
    - `id`, `name`, `type` (`exam_center` | `college` | `railway` | `airport` | `attraction`), `city`, `latitude`, `longitude`, `created_at`
 5. **`bookings`**:
    - `id`, `room_id` (FK ➔ `rooms.id`), `customer_id` (FK ➔ `users.id`), `check_in`, `check_out`, `total_amount`, `status` (`pending` | `confirmed` | `cancelled`), `payment_id`, `created_at`
+6. **`refresh_tokens`**:
+   - `id`, `user_id` (FK ➔ `users.id`), `token`, `expires_at`, `created_at`
 
 ---
 
@@ -94,9 +96,11 @@ HRooms/
 ### 🔐 Authentication (`/api/auth`)
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Public | Register as `customer` (student) or `owner` (hostel owner) |
-| `POST` | `/api/auth/login` | Public | Log in with email & password, receives JWT token |
-| `GET` | `/api/auth/me` | Protected | Fetch current logged-in user details |
+| `POST` | `/api/auth/register` | Public | Register as `customer` or `owner`, receives dual tokens (`accessToken` & `refreshToken`) |
+| `POST` | `/api/auth/login` | Public | Log in with email & password, receives dual tokens |
+| `POST` | `/api/auth/refresh` | Public | Rotates refresh token & issues new 15-minute access token |
+| `POST` | `/api/auth/logout` | Public | Revokes refresh token in database |
+| `GET` | `/api/auth/me` | Protected | Fetch current logged-in user profile |
 
 ### 🏨 Room Management (`/api/rooms`)
 | Method | Endpoint | Access | Description |

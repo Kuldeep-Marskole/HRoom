@@ -12,14 +12,18 @@ export function AuthProvider({ children }) {
       return null;
     }
   });
-  const [token, setToken] = useState(() => localStorage.getItem('staynight_token') || null);
+  const [token, setToken] = useState(() => {
+    return localStorage.getItem('staynight_access_token') || localStorage.getItem('staynight_token') || null;
+  });
   const [loading, setLoading] = useState(true);
 
-  // Validate existing token with backend on mount
+  // Validate existing token or silently refresh with backend on mount
   useEffect(() => {
     const initAuth = async () => {
-      const savedToken = localStorage.getItem('staynight_token');
-      if (savedToken) {
+      const savedToken = localStorage.getItem('staynight_access_token') || localStorage.getItem('staynight_token');
+      const savedRefreshToken = localStorage.getItem('staynight_refresh_token');
+
+      if (savedToken || savedRefreshToken) {
         try {
           const res = await authService.getMe();
           if (res.success && res.user) {
@@ -27,22 +31,41 @@ export function AuthProvider({ children }) {
             localStorage.setItem('staynight_user', JSON.stringify(res.user));
           }
         } catch {
-          // Token is invalid or expired
+          // If getMe failed and silent refresh couldn't restore session
           logout();
         }
       }
       setLoading(false);
     };
 
+    // Listen for global auth expiration events from Axios interceptor
+    const handleAuthExpired = () => {
+      setUser(null);
+      setToken(null);
+    };
+
+    window.addEventListener('staynight_auth_expired', handleAuthExpired);
     initAuth();
+
+    return () => {
+      window.removeEventListener('staynight_auth_expired', handleAuthExpired);
+    };
   }, []);
 
   const login = async (credentials) => {
     const res = await authService.login(credentials);
-    if (res.success && res.token) {
-      setToken(res.token);
+    if (res.success) {
+      const accessToken = res.accessToken || res.token;
+      const refreshToken = res.refreshToken;
+
+      setToken(accessToken);
       setUser(res.user);
-      localStorage.setItem('staynight_token', res.token);
+
+      localStorage.setItem('staynight_access_token', accessToken);
+      localStorage.setItem('staynight_token', accessToken); // Backward compatibility
+      if (refreshToken) {
+        localStorage.setItem('staynight_refresh_token', refreshToken);
+      }
       localStorage.setItem('staynight_user', JSON.stringify(res.user));
     }
     return res;
@@ -50,19 +73,38 @@ export function AuthProvider({ children }) {
 
   const register = async (userData) => {
     const res = await authService.register(userData);
-    if (res.success && res.token) {
-      setToken(res.token);
+    if (res.success) {
+      const accessToken = res.accessToken || res.token;
+      const refreshToken = res.refreshToken;
+
+      setToken(accessToken);
       setUser(res.user);
-      localStorage.setItem('staynight_token', res.token);
+
+      localStorage.setItem('staynight_access_token', accessToken);
+      localStorage.setItem('staynight_token', accessToken);
+      if (refreshToken) {
+        localStorage.setItem('staynight_refresh_token', refreshToken);
+      }
       localStorage.setItem('staynight_user', JSON.stringify(res.user));
     }
     return res;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    const refreshToken = localStorage.getItem('staynight_refresh_token');
+    if (refreshToken) {
+      try {
+        await authService.logout(refreshToken);
+      } catch {
+        // Ignore network errors on logout
+      }
+    }
+
     setUser(null);
     setToken(null);
+    localStorage.removeItem('staynight_access_token');
     localStorage.removeItem('staynight_token');
+    localStorage.removeItem('staynight_refresh_token');
     localStorage.removeItem('staynight_user');
   };
 

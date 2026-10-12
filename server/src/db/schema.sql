@@ -83,3 +83,15 @@ CREATE TABLE IF NOT EXISTS bookings (
   INDEX idx_bookings_customer (customer_id),
   INDEX idx_bookings_status (status)
 );
+
+-- 7. Refresh Tokens table (JWT rotation & revocation)
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  token VARCHAR(500) NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_refresh_tokens_token (token(191)),
+  INDEX idx_refresh_tokens_user (user_id)
+);

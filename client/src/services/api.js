@@ -12,10 +12,25 @@ const api = axios.create({
   timeout: 15000
 });
 
-// Request interceptor: Automatically attach JWT token from localStorage if present
+// Mutex / promise sharing for background refresh calls
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
+// Request interceptor: Automatically attach Access Token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('staynight_token');
+    const token = localStorage.getItem('staynight_access_token') || localStorage.getItem('staynight_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -24,17 +39,91 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor: Standardize error handling
+// Response interceptor: Standardize error handling and handle silent token refreshing
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    const customError = {
-      message: error.response?.data?.message || error.message || 'Something went wrong. Please try again.',
-      status: error.response?.status
-    };
-    return Promise.reject(customError);
+  async (error) => {
+    const originalRequest = error.config;
+
+    // Check if error is 401 and not already a retry or refresh call
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !originalRequest.url.includes('/auth/refresh') &&
+      !originalRequest.url.includes('/auth/login')
+    ) {
+      const refreshToken = localStorage.getItem('staynight_refresh_token');
+
+      if (!refreshToken) {
+        // No refresh token available, session is completely dead
+        localStorage.removeItem('staynight_access_token');
+        localStorage.removeItem('staynight_token');
+        localStorage.removeItem('staynight_refresh_token');
+        localStorage.removeItem('staynight_user');
+        return Promise.reject(formatError(error));
+      }
+
+      if (isRefreshing) {
+        // Queue pending requests while a refresh call is already in-flight
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then((newToken) => {
+            originalRequest.headers.Authorization = `Bearer ${newToken}`;
+            return api(originalRequest);
+          })
+          .catch((err) => Promise.reject(err));
+      }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+
+      try {
+        // Call refresh endpoint directly using raw axios instance to prevent interceptor loop
+        const res = await axios.post('/api/auth/refresh', { refreshToken });
+
+        if (res.data.success && res.data.accessToken) {
+          const newAccessToken = res.data.accessToken;
+          const newRefreshToken = res.data.refreshToken;
+
+          localStorage.setItem('staynight_access_token', newAccessToken);
+          localStorage.setItem('staynight_token', newAccessToken);
+          if (newRefreshToken) {
+            localStorage.setItem('staynight_refresh_token', newRefreshToken);
+          }
+
+          api.defaults.headers.common['Authorization'] = `Bearer ${newAccessToken}`;
+          originalRequest.headers['Authorization'] = `Bearer ${newAccessToken}`;
+
+          processQueue(null, newAccessToken);
+          return api(originalRequest);
+        }
+      } catch (refreshErr) {
+        processQueue(refreshErr, null);
+        // Refresh token expired or revoked -> clear storage
+        localStorage.removeItem('staynight_access_token');
+        localStorage.removeItem('staynight_token');
+        localStorage.removeItem('staynight_refresh_token');
+        localStorage.removeItem('staynight_user');
+        window.dispatchEvent(new Event('staynight_auth_expired'));
+        return Promise.reject(formatError(refreshErr));
+      } finally {
+        isRefreshing = false;
+      }
+    }
+
+    return Promise.reject(formatError(error));
   }
 );
+
+function formatError(error) {
+  return {
+    message: error.response?.data?.message || error.message || 'Something went wrong. Please try again.',
+    code: error.response?.data?.code,
+    status: error.response?.status
+  };
+}
 
 /**
  * Health check endpoint test
@@ -45,7 +134,7 @@ export async function checkServerHealth() {
 }
 
 /**
- * Authentication Service (Phase 2)
+ * Authentication Service (Phase 2 with Refresh Tokens)
  */
 export const authService = {
   async register(userData) {
@@ -55,6 +144,16 @@ export const authService = {
 
   async login(credentials) {
     const response = await api.post('/auth/login', credentials);
+    return response.data;
+  },
+
+  async refresh(refreshToken) {
+    const response = await api.post('/auth/refresh', { refreshToken });
+    return response.data;
+  },
+
+  async logout(refreshToken) {
+    const response = await api.post('/auth/logout', { refreshToken });
     return response.data;
   },
 
@@ -84,7 +183,6 @@ export const roomService = {
   },
 
   async createRoom(data) {
-    // If data is FormData (file upload), set proper multipart header
     const isFormData = data instanceof FormData;
     const config = isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
     const response = await api.post('/rooms', data, config);

@@ -112,9 +112,9 @@ const RoomModel = {
     return rooms.map((r) => {
       let images = [];
       if (r.images_json) {
-        images = typeof r.images_json === 'string' ? JSON.parse(r.images_json) : r.images_json;
+        images = typeof r.images_json === 'string' ? JSON.parse(r.images_json) : r.images_json; // parsing the URL from JSON 
       }
-      const { images_json, ...rest } = r;
+      const { images_json, ...rest } = r; // in the rest(object) we are storing everything except "images_json" exact name of hte key name. 
       return { ...rest, images: images.filter(Boolean) };
     });
   },
@@ -138,7 +138,7 @@ const RoomModel = {
     const updates = [];
     const values = [];
 
-    for (const [key, val] of Object.entries(updateData)) {
+    for (const [key, val] of Object.entries(updateData)) { // Object.entries() makes the array of objects [key , value]. 
       if (allowedFields.includes(key) && val !== undefined) {
         updates.push(`${key} = ?`);
         values.push(val);
@@ -149,8 +149,8 @@ const RoomModel = {
 
     values.push(id, ownerId);
     const [result] = await pool.query(
-      `UPDATE rooms SET ${updates.join(', ')} WHERE id = ? AND owner_id = ?`,
-      values
+      `UPDATE rooms SET ${updates.join(', ')} WHERE id = ? AND owner_id = ?`, // .join() makes the string present in the array one long final string e.g ["A" , "BC"] -> "ABC"
+      values // array of values to be updated
     );
 
     return result.affectedRows > 0;

@@ -7,6 +7,12 @@ const { verifyToken } = require('../middleware/auth');
 router.post('/register', authController.register);
 router.post('/login', authController.login);
 
+// Refresh Token route (issue new access token & rotate refresh token)
+router.post('/refresh', authController.refresh);
+
+// Logout route (revokes refresh token)
+router.post('/logout', authController.logout);
+
 // Protected session route
 router.get('/me', verifyToken, authController.getMe);
 

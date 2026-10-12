@@ -1,11 +1,11 @@
 const jwt = require('jsonwebtoken');
 const UserModel = require('../models/userModel');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'staynight_super_secret_jwt_key_2026';
+const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'staynight_super_secret_access_jwt_key_2026';
 
 /**
  * Authentication Middleware
- * Verifies JWT token from Authorization header (Bearer <token>)
+ * Verifies JWT access token from Authorization header (Bearer <token>)
  */
 async function verifyToken(req, res, next) {
   try {
@@ -13,7 +13,8 @@ async function verifyToken(req, res, next) {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({
         success: false,
-        message: 'Access denied. No token provided.'
+        code: 'NO_TOKEN',
+        message: 'Access denied. No authorization token provided.'
       });
     }
 
@@ -21,18 +22,20 @@ async function verifyToken(req, res, next) {
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: 'Access denied. Malformed token.'
+        code: 'MALFORMED_TOKEN',
+        message: 'Access denied. Malformed authorization token.'
       });
     }
 
-    // Verify token
-    const decoded = jwt.verify(token, JWT_SECRET);
+    // Verify access token
+    const decoded = jwt.verify(token, ACCESS_SECRET);
 
     // Verify user still exists in DB
     const user = await UserModel.findById(decoded.id);
     if (!user) {
       return res.status(401).json({
         success: false,
+        code: 'USER_NOT_FOUND',
         message: 'Invalid session. User no longer exists.'
       });
     }
@@ -43,11 +46,13 @@ async function verifyToken(req, res, next) {
     if (error.name === 'TokenExpiredError') {
       return res.status(401).json({
         success: false,
-        message: 'Session expired. Please log in again.'
+        code: 'TOKEN_EXPIRED',
+        message: 'Access token expired. Please refresh your token.'
       });
     }
     return res.status(401).json({
       success: false,
+      code: 'INVALID_TOKEN',
       message: 'Invalid or forged authorization token.'
     });
   }

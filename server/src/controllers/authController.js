@@ -1,14 +1,17 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const UserModel = require('../models/userModel');
+const RefreshTokenModel = require('../models/refreshTokenModel');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'staynight_super_secret_jwt_key_2026';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'staynight_super_secret_access_jwt_key_2026';
+const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'staynight_super_secret_refresh_jwt_key_2026';
+const ACCESS_EXPIRES_IN = process.env.JWT_ACCESS_EXPIRES_IN || '15m';
+const REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '7d';
 
 /**
- * Generate standard JWT token for user session
+ * Generate Access Token (Short-lived, e.g. 15m)
  */
-function generateToken(user) {
+function generateAccessToken(user) {
   return jwt.sign(
     {
       id: user.id,
@@ -16,9 +19,40 @@ function generateToken(user) {
       role: user.role,
       name: user.name
     },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
+    ACCESS_SECRET,
+    { expiresIn: ACCESS_EXPIRES_IN }
   );
+}
+
+/**
+ * Generate Refresh Token (Long-lived, e.g. 7d)
+ */
+function generateRefreshToken(user) {
+  return jwt.sign(
+    {
+      id: user.id
+    },
+    REFRESH_SECRET,
+    { expiresIn: REFRESH_EXPIRES_IN }
+  );
+}
+
+/**
+ * Helper to issue both tokens and persist refresh token in database
+ */
+async function issueTokens(user) {
+  const accessToken = generateAccessToken(user);
+  const refreshToken = generateRefreshToken(user);
+
+  // 7 days expiration timestamp for MySQL
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await RefreshTokenModel.saveToken(user.id, refreshToken, expiresAt);
+
+  return {
+    accessToken,
+    refreshToken,
+    token: accessToken // Backward-compatible alias
+  };
 }
 
 /**
@@ -80,13 +114,13 @@ async function register(req, res, next) {
       role: userRole
     });
 
-    // 5. Generate Token
-    const token = generateToken(newUser);
+    // 5. Generate Dual Tokens (Access + Refresh Token)
+    const tokens = await issueTokens(newUser);
 
     return res.status(201).json({
       success: true,
       message: `${userRole === 'owner' ? 'Hostel owner' : 'Customer'} account created successfully.`,
-      token,
+      ...tokens,
       user: {
         id: newUser.id,
         name: newUser.name,
@@ -134,12 +168,13 @@ async function login(req, res, next) {
       });
     }
 
-    const token = generateToken(user);
+    // Issue fresh Access + Refresh Tokens
+    const tokens = await issueTokens(user);
 
     return res.status(200).json({
       success: true,
       message: 'Logged in successfully.',
-      token,
+      ...tokens,
       user: {
         id: user.id,
         name: user.name,
@@ -148,6 +183,91 @@ async function login(req, res, next) {
         gender: user.gender,
         role: user.role
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Refresh Access Token using valid Refresh Token
+ * POST /api/auth/refresh
+ */
+async function refresh(req, res, next) {
+  try {
+    const refreshToken = req.body.refreshToken || req.headers['x-refresh-token'];
+
+    if (!refreshToken) {
+      return res.status(400).json({
+        success: false,
+        code: 'NO_REFRESH_TOKEN',
+        message: 'Refresh token is required.'
+      });
+    }
+
+    // 1. Verify Refresh Token JWT signature & expiration
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, REFRESH_SECRET);
+    } catch (err) {
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_REFRESH_TOKEN',
+        message: 'Invalid or expired refresh token. Please sign in again.'
+      });
+    }
+
+    // 2. Look up token in database (check revocation & DB expiration)
+    const tokenRecord = await RefreshTokenModel.findToken(refreshToken);
+    if (!tokenRecord) {
+      return res.status(401).json({
+        success: false,
+        code: 'REFRESH_TOKEN_REVOKED',
+        message: 'Refresh token has been revoked or expired. Please sign in again.'
+      });
+    }
+
+    // 3. Token Rotation: Delete old refresh token to prevent reuse attacks
+    await RefreshTokenModel.deleteToken(refreshToken);
+
+    // 4. Fetch latest user details
+    const user = await UserModel.findById(tokenRecord.user_id);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        message: 'User belonging to this token no longer exists.'
+      });
+    }
+
+    // 5. Issue new Access and Refresh tokens
+    const tokens = await issueTokens(user);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Token rotated and refreshed successfully.',
+      ...tokens,
+      user
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Logout User and revoke Refresh Token
+ * POST /api/auth/logout
+ */
+async function logout(req, res, next) {
+  try {
+    const refreshToken = req.body.refreshToken || req.headers['x-refresh-token'];
+    if (refreshToken) {
+      await RefreshTokenModel.deleteToken(refreshToken);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Logged out successfully. Refresh token revoked.'
     });
   } catch (error) {
     next(error);
@@ -172,5 +292,7 @@ async function getMe(req, res, next) {
 module.exports = {
   register,
   login,
+  refresh,
+  logout,
   getMe
 };
