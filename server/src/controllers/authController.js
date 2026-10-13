@@ -51,7 +51,7 @@ async function issueTokens(user) {
   return {
     accessToken,
     refreshToken,
-    token: accessToken // Backward-compatible alias
+    token: accessToken // for compatibility with without refresh token implemnetation code token is define as accessToken. 
   };
 }
 
@@ -286,7 +286,7 @@ async function getMe(req, res, next) {
     });
   } catch (error) {
     next(error);
-  }
+  } 
 }
 
 module.exports = {

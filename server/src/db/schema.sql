@@ -7,9 +7,8 @@
 CREATE DATABASE IF NOT EXISTS staynight_db
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci --By default collate for MYSQL 8.0 and newer 
+  USE staynight_db ;
   -- Case Sensitive is decide in here ci (case insesivite)
-USE staynight_db;
-
 -- 2. Users table (Customer & Hostel Owner)
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
