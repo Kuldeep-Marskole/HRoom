@@ -45,7 +45,7 @@ app.get('/api/health', async (req, res) => {
     success: true,
     message: 'StayNight Backend API is running smoothly',
     version: '1.0.0',
-    phase: 'Phase 3 - Search, Filter & Room Detail Page',
+    phase: 'Full Suite - Phases 1 to 6 (Auth, Rooms, Places & Distance Engine, Razorpay Bookings & Owner Portal)',
     environment: process.env.NODE_ENV || 'development',
     database: dbStatus,
     timestamp: new Date().toISOString()
@@ -59,7 +59,9 @@ app.get('/', (req, res) => {
     healthCheck: '/api/health',
     endpoints: {
       auth: '/api/auth (register, login, refresh, logout, me)',
-      rooms: '/api/rooms (list, search, filter, cities, details, similar, my-rooms, create, update, delete)'
+      rooms: '/api/rooms (list, search, filter, cities, details, similar, nearby-places, my-rooms, create, update, delete)',
+      places: '/api/places (list, nearby, room/:id)',
+      bookings: '/api/bookings (create order, verify payment, my-bookings, owner-reservations, cancel, receipt)'
     }
   });
 });

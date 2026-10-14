@@ -469,6 +469,67 @@ async function runSeed() {
     const [totalRooms] = await connection.query('SELECT COUNT(*) as count FROM rooms');
     console.log(`      Added ${insertedRooms} new rooms. Total rooms in database: ${totalRooms[0].count}`);
 
+    // 4. Seed Sample Bookings (Phase 5)
+    console.log('[4/4] Seeding `bookings` table with demo reservations for students & hosts...');
+    const rahulId = userMap['rahul.student@staynight.com'];
+    const priyaId = userMap['priya.student@staynight.com'];
+
+    const [allRooms] = await connection.query('SELECT id, title, price_per_night, city FROM rooms');
+    const allenRoom = allRooms.find((r) => r.title.includes('Allen Sankalp')) || allRooms[0];
+    const sarvottamRoom = allRooms.find((r) => r.title.includes('Sarvottam Girls')) || allRooms[1];
+
+    if (rahulId && allenRoom) {
+      const [existingBooking] = await connection.query(
+        'SELECT id FROM bookings WHERE customer_id = ? AND room_id = ? LIMIT 1',
+        [rahulId, allenRoom.id]
+      );
+
+      if (existingBooking.length === 0) {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const dayAfter = new Date();
+        dayAfter.setDate(dayAfter.getDate() + 3);
+
+        const checkIn = tomorrow.toISOString().split('T')[0];
+        const checkOut = dayAfter.toISOString().split('T')[0];
+        const totalAmount = parseFloat(allenRoom.price_per_night) * 2;
+
+        await connection.query(
+          `INSERT INTO bookings 
+            (room_id, customer_id, check_in, check_out, total_amount, status, payment_id)
+           VALUES (?, ?, ?, ?, ?, 'confirmed', 'pay_demo_rzp_990184')`,
+          [allenRoom.id, rahulId, checkIn, checkOut, totalAmount]
+        );
+        console.log(`      Created confirmed booking for Rahul at "${allenRoom.title}"`);
+      }
+    }
+
+    if (priyaId && sarvottamRoom) {
+      const [existingBooking] = await connection.query(
+        'SELECT id FROM bookings WHERE customer_id = ? AND room_id = ? LIMIT 1',
+        [priyaId, sarvottamRoom.id]
+      );
+
+      if (existingBooking.length === 0) {
+        const checkInDate = new Date();
+        checkInDate.setDate(checkInDate.getDate() + 4);
+        const checkOutDate = new Date();
+        checkOutDate.setDate(checkOutDate.getDate() + 6);
+
+        const checkIn = checkInDate.toISOString().split('T')[0];
+        const checkOut = checkOutDate.toISOString().split('T')[0];
+        const totalAmount = parseFloat(sarvottamRoom.price_per_night) * 2;
+
+        await connection.query(
+          `INSERT INTO bookings 
+            (room_id, customer_id, check_in, check_out, total_amount, status, payment_id)
+           VALUES (?, ?, ?, ?, ?, 'confirmed', 'pay_demo_rzp_774321')`,
+          [sarvottamRoom.id, priyaId, checkIn, checkOut, totalAmount]
+        );
+        console.log(`      Created confirmed booking for Priya at "${sarvottamRoom.title}"`);
+      }
+    }
+
     console.log('\nSeeding completed successfully!');
     console.log('----------------------------------------------------');
   } catch (error) {

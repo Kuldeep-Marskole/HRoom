@@ -86,11 +86,11 @@ export default function Home() {
 
   const phases = [
     { num: 'Phase 1', title: 'Project Setup & DB Schema', status: 'Completed', desc: 'MySQL tables, migration runner, Express API & Vite React setup' },
-    { num: 'Phase 2', title: 'Authentication & Owner Room Listing', status: 'Completed', desc: 'JWT auth (Customer & Owner roles), Room CRUD, Cloudinary & local photo upload' },
-    { num: 'Phase 3', title: 'Search, Filter & Room Detail Page', status: 'Active / Live', desc: 'Browse rooms by city, price sorting, gender filters & photo gallery' },
-    { num: 'Phase 4', title: 'Places Seeding & Distance Map', status: 'Next Up', desc: 'Haversine formula, Leaflet map & exam center distance calculation' },
-    { num: 'Phase 5', title: 'Booking & Razorpay Checkout', status: 'Upcoming', desc: 'Overlapping date lock, Razorpay test payment & My Bookings' },
-    { num: 'Phase 6', title: 'UI Polish & Demo Seed Data', status: 'Upcoming', desc: '5 demo owners, 20 rooms & final college project README' }
+    { num: 'Phase 2', title: 'Authentication & Refresh Tokens', status: 'Completed', desc: 'JWT dual tokens, silent refresh rotation, Owner & Customer RBAC' },
+    { num: 'Phase 3', title: 'Search, Filter & Lightbox Details', status: 'Completed', desc: 'Multi-criteria city/budget/gender search, image gallery & similar stays' },
+    { num: 'Phase 4', title: 'Haversine Engine & Leaflet Maps', status: 'Completed', desc: 'Real distance to exam centers (km), walking/cab commute times & interactive map' },
+    { num: 'Phase 5', title: 'Bookings & Razorpay Payments', status: 'Completed', desc: 'Date collision lock, Razorpay checkout SDK & instant simulation mode' },
+    { num: 'Phase 6', title: 'Student Portal & Host Dashboard', status: 'Completed', desc: 'My Bookings receipt generator, WhatsApp host chat & host reservation analytics' }
   ];
 
   return (

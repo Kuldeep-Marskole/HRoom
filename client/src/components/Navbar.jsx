@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { BedDouble, LogOut, PlusCircle, LayoutDashboard, User, Search } from 'lucide-react';
+import { BedDouble, LogOut, PlusCircle, LayoutDashboard, User, Search, CalendarCheck } from 'lucide-react';
 
 export default function Navbar() {
   const { user, isAuthenticated, isOwner, logout } = useAuth();
@@ -14,6 +14,7 @@ export default function Navbar() {
   };
 
   const isExploreActive = location.pathname === '/rooms';
+  const isBookingsActive = location.pathname === '/my-bookings';
 
   return (
     <header className="navbar">
@@ -51,7 +52,7 @@ export default function Navbar() {
                 <>
                   <Link to="/owner/dashboard" className="btn btn-outline btn-sm">
                     <LayoutDashboard size={15} />
-                    <span>My Listings</span>
+                    <span>Owner Portal</span>
                   </Link>
                   <Link to="/owner/add-room" className="btn btn-primary btn-sm">
                     <PlusCircle size={15} />
@@ -62,10 +63,24 @@ export default function Navbar() {
                   </span>
                 </>
               ) : (
-                <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
-                  <User size={12} />
-                  Student: {user?.name?.split(' ')[0]}
-                </span>
+                <>
+                  <Link
+                    to="/my-bookings"
+                    className="btn btn-outline btn-sm"
+                    style={{
+                      borderColor: isBookingsActive ? '#2563eb' : '#cbd5e1',
+                      backgroundColor: isBookingsActive ? '#eff6ff' : 'transparent',
+                      color: isBookingsActive ? '#2563eb' : '#334155'
+                    }}
+                  >
+                    <CalendarCheck size={15} color={isBookingsActive ? '#2563eb' : '#475569'} />
+                    <span>My Bookings</span>
+                  </Link>
+                  <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
+                    <User size={12} />
+                    Student: {user?.name?.split(' ')[0]}
+                  </span>
+                </>
               )}
 
               <button

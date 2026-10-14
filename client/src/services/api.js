@@ -212,4 +212,59 @@ export const roomService = {
   }
 };
 
+/**
+ * Places & Distance Engine Service (Phase 4)
+ */
+export const placeService = {
+  async getAllPlaces(params = {}) {
+    const response = await api.get('/places', { params });
+    return response.data;
+  },
+
+  async getNearbyPlaces(params = {}) {
+    const response = await api.get('/places/nearby', { params });
+    return response.data;
+  },
+
+  async getRoomNearbyPlaces(roomId) {
+    const response = await api.get(`/rooms/${roomId}/nearby-places`);
+    return response.data;
+  }
+};
+
+/**
+ * Booking & Razorpay Payment Service (Phase 5)
+ */
+export const bookingService = {
+  async createBooking(data) {
+    const response = await api.post('/bookings', data);
+    return response.data;
+  },
+
+  async verifyPayment(data) {
+    const response = await api.post('/bookings/verify-payment', data);
+    return response.data;
+  },
+
+  async getMyBookings() {
+    const response = await api.get('/bookings/my-bookings');
+    return response.data;
+  },
+
+  async getOwnerReservations() {
+    const response = await api.get('/bookings/owner-reservations');
+    return response.data;
+  },
+
+  async getBookingById(id) {
+    const response = await api.get(`/bookings/${id}`);
+    return response.data;
+  },
+
+  async cancelBooking(id) {
+    const response = await api.patch(`/bookings/${id}/cancel`);
+    return response.data;
+  }
+};
+
 export default api;

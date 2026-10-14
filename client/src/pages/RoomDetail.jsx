@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { roomService } from '../services/api';
+import { roomService, placeService } from '../services/api';
+import RoomMap from '../components/RoomMap';
+import BookingModal from '../components/BookingModal';
 import { 
   MapPin, 
   IndianRupee, 
@@ -27,7 +29,11 @@ import {
   Bath,
   Clock,
   Sparkles,
-  MessageCircle
+  MessageCircle,
+  Navigation,
+  School,
+  Train,
+  Building
 } from 'lucide-react';
 
 export default function RoomDetail() {
@@ -36,6 +42,9 @@ export default function RoomDetail() {
 
   const [room, setRoom] = useState(null);
   const [similarRooms, setSimilarRooms] = useState([]);
+  const [nearbyPlaces, setNearbyPlaces] = useState([]);
+  const [categorizedPlaces, setCategorizedPlaces] = useState(null);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -43,13 +52,22 @@ export default function RoomDetail() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const fetchRoomAndSimilar = async () => {
+    const fetchRoomAndData = async () => {
       setLoading(true);
       setError(null);
       try {
         const res = await roomService.getRoomById(id);
         setRoom(res.room);
         setActiveImage(0);
+
+        // Fetch nearby places with distance calculations (Phase 4)
+        try {
+          const placeRes = await placeService.getRoomNearbyPlaces(id);
+          setNearbyPlaces(placeRes.places || []);
+          setCategorizedPlaces(placeRes.categorized || null);
+        } catch {
+          // Non-blocking
+        }
 
         // Fetch similar rooms in the same city
         try {
@@ -65,7 +83,7 @@ export default function RoomDetail() {
       }
     };
 
-    fetchRoomAndSimilar();
+    fetchRoomAndData();
     window.scrollTo(0, 0);
   }, [id]);
 
@@ -382,15 +400,96 @@ export default function RoomDetail() {
               </ul>
             </div>
 
-            {/* Phase 4 Leaflet Map Placeholder */}
-            <div className="card" style={{ padding: '1.5rem' }}>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.5rem' }}>Location Coordinates</h3>
-              <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
-                Latitude: <strong>{room.latitude}</strong> &bull; Longitude: <strong>{room.longitude}</strong>
-              </p>
-              <div style={{ backgroundColor: '#eff6ff', border: '1px dashed #93c5fd', borderRadius: '8px', padding: '1rem', color: '#1e40af', fontSize: '0.85rem' }}>
-                📍 <strong>Coming in Phase 4:</strong> Interactive Leaflet map with live route and Haversine formula calculation to the nearest exam center!
+            {/* Phase 4: Nearby Exam Hubs & Distance Calculations */}
+            {nearbyPlaces.length > 0 && (
+              <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Navigation size={18} color="#2563eb" />
+                    Nearby Exam Centers &amp; Transit Hubs
+                  </h3>
+                  <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
+                    Haversine Distance Engine
+                  </span>
+                </div>
+
+                <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
+                  Calculated straight-line &amp; commute travel times from this hostel:
+                </p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '0.75rem' }}>
+                  {nearbyPlaces.slice(0, 6).map((place) => {
+                    let typeBadge = 'Landmark';
+                    let badgeBg = '#f1f5f9';
+                    let badgeColor = '#475569';
+
+                    if (place.type === 'exam_center') {
+                      typeBadge = 'Exam Center';
+                      badgeBg = '#fee2e2';
+                      badgeColor = '#b91c1c';
+                    } else if (place.type === 'college') {
+                      typeBadge = 'College';
+                      badgeBg = '#f3e8ff';
+                      badgeColor = '#7e22ce';
+                    } else if (place.type === 'railway') {
+                      typeBadge = 'Railway Station';
+                      badgeBg = '#fef3c7';
+                      badgeColor = '#b45309';
+                    }
+
+                    return (
+                      <div
+                        key={place.id}
+                        style={{
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '8px',
+                          padding: '0.85rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between'
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                            <span
+                              style={{
+                                backgroundColor: badgeBg,
+                                color: badgeColor,
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                fontSize: '0.7rem',
+                                fontWeight: 700
+                              }}
+                            >
+                              {typeBadge}
+                            </span>
+                            <span style={{ fontWeight: 800, color: '#2563eb', fontSize: '0.9rem' }}>
+                              {place.distance_km} km
+                            </span>
+                          </div>
+                          <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', margin: '0 0 0.25rem' }}>
+                            {place.name}
+                          </h4>
+                        </div>
+
+                        {place.travel_estimates && (
+                          <div style={{ display: 'flex', gap: '0.75rem', fontSize: '0.75rem', color: '#64748b', marginTop: '0.5rem', paddingTop: '0.4rem', borderTop: '1px dashed #e2e8f0' }}>
+                            <span>🚶 {place.travel_estimates.walkTime}</span>
+                            <span>&bull;</span>
+                            <span>🛺 {place.travel_estimates.driveTime}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
+            )}
+
+            {/* Interactive Leaflet Location Map */}
+            <div style={{ marginBottom: '1.5rem' }}>
+              <RoomMap room={room} nearbyPlaces={nearbyPlaces} />
             </div>
           </div>
 
@@ -454,11 +553,11 @@ export default function RoomDetail() {
               <button
                 disabled={!room.is_available}
                 className="btn btn-primary btn-lg"
-                style={{ width: '100%', marginBottom: '0.75rem' }}
-                onClick={() => alert('Booking & Razorpay payment integration is scheduled for Phase 5!')}
+                style={{ width: '100%', marginBottom: '0.75rem', gap: '0.5rem' }}
+                onClick={() => setBookingModalOpen(true)}
               >
                 <CalendarCheck size={18} />
-                {room.is_available ? 'Book Now (Phase 5)' : 'Currently Unavailable'}
+                {room.is_available ? 'Book Exam Stay (Instant Confirm)' : 'Currently Unavailable'}
               </button>
 
               <p style={{ fontSize: '0.75rem', color: '#94a3b8', textAlign: 'center' }}>
@@ -628,6 +727,13 @@ export default function RoomDetail() {
           </div>
         </div>
       )}
+
+      {/* Instant Booking Modal with Razorpay Checkout (Phase 5) */}
+      <BookingModal
+        room={room}
+        isOpen={bookingModalOpen}
+        onClose={() => setBookingModalOpen(false)}
+      />
     </div>
   );
 }

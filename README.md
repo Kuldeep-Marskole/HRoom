@@ -98,22 +98,31 @@ HRooms/
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | `GET` | `/api/rooms` | Public | List rooms with search keyword, city, price range, gender filter, sorting & pagination |
-| `GET` | `/api/rooms/cities` | Public | (Phase 3) Get distinct cities with available room counts |
+| `GET` | `/api/rooms/cities` | Public | Get distinct cities with available room counts |
 | `GET` | `/api/rooms/:id` | Public | Single room details with images & host contact info |
-| `GET` | `/api/rooms/:id/similar` | Public | (Phase 3) Get up to 3 similar rooms located in the same city |
+| `GET` | `/api/rooms/:id/similar` | Public | Get up to 3 similar rooms located in the same city |
+| `GET` | `/api/rooms/:id/nearby-places` | Public | (Phase 4) Get exam centers, colleges & transit hubs with Haversine distance & commute times |
 | `GET` | `/api/rooms/my-rooms` | Owner Only | Get all rooms listed by the logged-in owner |
 | `POST` | `/api/rooms` | Owner Only | List a new room (supports up to 5 image uploads or URLs) |
 | `PUT` | `/api/rooms/:id` | Owner Only | Update room details or toggle availability |
 | `DELETE` | `/api/rooms/:id` | Owner Only | Delete room listing and associated images |
 
-#### Supported Query Parameters on `GET /api/rooms`:
-- `search`: Keyword string matching room title, description, address, or city
-- `city`: City filter (e.g. `Kota`, `New Delhi`, `Bengaluru`, `Mumbai`, `Pune`, `Jaipur`)
-- `gender_allowed`: Policy filter (`any`, `male`, `female`)
-- `min_price` & `max_price`: Numeric budget boundaries in INR
-- `sort`: `newest` (default), `price_asc`, `price_desc`, `oldest`
-- `page`: Page number (default: 1)
-- `limit`: Rooms per page (default: 12)
+### 📍 Places & Distance Engine (`/api/places`) - Phase 4
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/places` | Public | Query places with optional `?city=` and `?type=` filters |
+| `GET` | `/api/places/nearby` | Public | Find landmarks near coordinates with `?latitude=&longitude=&radius=` |
+| `GET` | `/api/places/room/:id` | Public | Calculate distances and commute estimates from a room to seeded places |
+
+### 💳 Bookings & Razorpay Payments (`/api/bookings`) - Phase 5
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/bookings` | Student Only | Initialize room booking with date collision check & generate Razorpay order |
+| `POST` | `/api/bookings/verify-payment` | Student Only | Verify Razorpay payment signature & confirm reservation |
+| `GET` | `/api/bookings/my-bookings` | Student Only | Get customer booking history with countdowns & printable receipts |
+| `GET` | `/api/bookings/owner-reservations` | Owner Only | Get all reservations for owner's properties & total revenue analytics |
+| `GET` | `/api/bookings/:id` | Protected | Get single booking receipt details |
+| `PATCH` | `/api/bookings/:id/cancel` | Protected | Cancel booking reservation |
 
 ### 🔐 Authentication (`/api/auth`)
 | Method | Endpoint | Access | Description |
@@ -123,6 +132,14 @@ HRooms/
 | `POST` | `/api/auth/refresh` | Public | Rotates refresh token & issues new 15-minute access token |
 | `POST` | `/api/auth/logout` | Public | Revokes refresh token in database |
 | `GET` | `/api/auth/me` | Protected | Fetch current logged-in user profile |
+
+---
+
+## 🧪 Automated Testing
+Run the comprehensive test suite verifying database connection, Haversine distance engine, auth, Razorpay order creation, payment verification, and host revenue analytics:
+```bash
+npm test --prefix server
+```
 
 ---
 
@@ -150,17 +167,21 @@ DB_PORT=3306
 # Run migration to create database and tables:
 npm run migrate --prefix server
 
-# Seed initial places (exam centers, colleges, stations):
+# Seed initial places, demo users, rooms, and sample bookings:
 npm run seed --prefix server
 ```
 
 ### 4. Start Development Servers
 ```bash
-# Terminal 1: Start Express backend (Runs on http://localhost:5000)
+# Terminal 1: Start Express backend (Runs on http://localhost:5001)
 npm run dev --prefix server
 
 # Terminal 2: Start Vite React frontend (Runs on http://localhost:5173)
 npm run dev --prefix client
 ```
 
-Visit **http://localhost:5173** to view the live app, log in as student/owner, and test room listings!
+Visit **http://localhost:5173** to view the live app!
+
+### 🔑 Demo Accounts for Testing & Presentation
+- **Hostel Owner**: `owner.sharma@staynight.com` / `OwnerPass123!` (Access to Owner Portal, Listings, Reservations & Revenue Analytics)
+- **Student Candidate**: `rahul.student@staynight.com` / `StudentPass123!` (Access to My Bookings, Instant Checkout & Receipts)

@@ -12,6 +12,7 @@ import OwnerDashboard from './pages/OwnerDashboard';
 import AddRoom from './pages/AddRoom';
 import RoomDetail from './pages/RoomDetail';
 import Rooms from './pages/Rooms';
+import MyBookings from './pages/MyBookings';
 
 export default function App() {
   return (
@@ -25,6 +26,16 @@ export default function App() {
             <Route path="/rooms/:id" element={<RoomDetail />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+
+            {/* Student / Customer Protected Routes */}
+            <Route
+              path="/my-bookings"
+              element={
+                <ProtectedRoute roleRequired="customer">
+                  <MyBookings />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Owner Protected Routes */}
             <Route
