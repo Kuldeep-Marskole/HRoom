@@ -6,6 +6,7 @@ const { upload } = require('../middleware/upload');
 
 // Public room browsing routes
 router.get('/', roomController.getRooms);
+router.get('/cities', roomController.getCities);
 
 // Owner-only room management routes (Must be before /:id so /my-rooms isn't captured by :id)
 router.get('/my-rooms', verifyToken, requireOwner, roomController.getMyRooms);
@@ -19,7 +20,8 @@ router.post(
   roomController.createRoom
 );
 
-// Single room details (Public)
+// Room recommendations & details (Public)
+router.get('/:id/similar', roomController.getSimilarRooms);
 router.get('/:id', roomController.getRoomById);
 
 // Update room details (Owner only)

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { checkServerHealth, roomService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -16,16 +16,34 @@ import {
   Users, 
   Key, 
   ArrowRight,
-  Sparkles
+  Sparkles,
+  Search,
+  Filter,
+  Eye,
+  SlidersHorizontal
 } from 'lucide-react';
+
+const QUICK_CITIES = [
+  { name: 'Kota', tag: 'JEE / NEET Coaching Capital', count: '10+ Hostels', img: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=400&q=80' },
+  { name: 'New Delhi', tag: 'DU, IIT & Central Exams', count: '8+ Hostels', img: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=400&q=80' },
+  { name: 'Bengaluru', tag: 'GATE, IISc & Whitefield iON', count: '6+ Hostels', img: 'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=400&q=80' },
+  { name: 'Mumbai', tag: 'IIT Powai & Suburban Centers', count: '5+ Hostels', img: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=400&q=80' }
+];
 
 export default function Home() {
   const { isAuthenticated, isOwner, user } = useAuth();
+  const navigate = useNavigate();
+
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [recentRooms, setRecentRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
+
+  // Hero Quick Search State
+  const [heroSearch, setHeroSearch] = useState('');
+  const [heroCity, setHeroCity] = useState('All');
+  const [heroGender, setHeroGender] = useState('any');
 
   const fetchHealth = async () => {
     setLoading(true);
@@ -57,11 +75,20 @@ export default function Home() {
     fetchRecentRooms();
   }, []);
 
+  const handleHeroSearchSubmit = (e) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    if (heroSearch.trim()) params.set('search', heroSearch.trim());
+    if (heroCity && heroCity !== 'All') params.set('city', heroCity);
+    if (heroGender && heroGender !== 'any') params.set('gender_allowed', heroGender);
+    navigate(`/rooms?${params.toString()}`);
+  };
+
   const phases = [
     { num: 'Phase 1', title: 'Project Setup & DB Schema', status: 'Completed', desc: 'MySQL tables, migration runner, Express API & Vite React setup' },
-    { num: 'Phase 2', title: 'Authentication & Owner Room Listing', status: 'Active / Live', desc: 'JWT auth (Customer & Owner roles), Room CRUD, Cloudinary & local photo upload' },
-    { num: 'Phase 3', title: 'Search, Filter & Room Detail Page', status: 'Next Up', desc: 'Browse rooms by city, price sorting, gender filters & photo gallery' },
-    { num: 'Phase 4', title: 'Places Seeding & Distance Map', status: 'Upcoming', desc: 'Haversine formula, Leaflet map & exam center distance calculation' },
+    { num: 'Phase 2', title: 'Authentication & Owner Room Listing', status: 'Completed', desc: 'JWT auth (Customer & Owner roles), Room CRUD, Cloudinary & local photo upload' },
+    { num: 'Phase 3', title: 'Search, Filter & Room Detail Page', status: 'Active / Live', desc: 'Browse rooms by city, price sorting, gender filters & photo gallery' },
+    { num: 'Phase 4', title: 'Places Seeding & Distance Map', status: 'Next Up', desc: 'Haversine formula, Leaflet map & exam center distance calculation' },
     { num: 'Phase 5', title: 'Booking & Razorpay Checkout', status: 'Upcoming', desc: 'Overlapping date lock, Razorpay test payment & My Bookings' },
     { num: 'Phase 6', title: 'UI Polish & Demo Seed Data', status: 'Upcoming', desc: '5 demo owners, 20 rooms & final college project README' }
   ];
@@ -83,15 +110,113 @@ export default function Home() {
             Connecting entrance exam candidates (NEET, JEE, GATE, UPSC) and budget travelers with verified vacant hostel rooms near exam centers, colleges, and stations.
           </p>
 
+          {/* Interactive Hero Quick Search Form */}
+          <div
+            className="card"
+            style={{
+              maxWidth: '850px',
+              margin: '0 auto 2rem',
+              padding: '1.25rem',
+              boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.08)',
+              backgroundColor: '#ffffff'
+            }}
+          >
+            <form onSubmit={handleHeroSearchSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem', alignItems: 'end' }}>
+              <div style={{ textAlign: 'left' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.35rem' }}>
+                  SEARCH KEYWORD / AREA
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                  <input
+                    type="text"
+                    value={heroSearch}
+                    onChange={(e) => setHeroSearch(e.target.value)}
+                    placeholder="Exam center, area, or college..."
+                    style={{
+                      width: '100%',
+                      padding: '0.55rem 0.55rem 0.55rem 2rem',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem'
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ textAlign: 'left' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.35rem' }}>
+                  SELECT CITY
+                </label>
+                <select
+                  value={heroCity}
+                  onChange={(e) => setHeroCity(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.85rem',
+                    backgroundColor: '#ffffff',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value="All">All Indian Cities</option>
+                  <option value="Kota">Kota (Coaching Hub)</option>
+                  <option value="New Delhi">New Delhi (DU / NCR)</option>
+                  <option value="Bengaluru">Bengaluru (Whitefield / IISc)</option>
+                  <option value="Mumbai">Mumbai (IIT Powai / Central)</option>
+                  <option value="Pune">Pune (COEP / Shivajinagar)</option>
+                  <option value="Jaipur">Jaipur (MNIT)</option>
+                </select>
+              </div>
+
+              <div style={{ textAlign: 'left' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.35rem' }}>
+                  GENDER POLICY
+                </label>
+                <select
+                  value={heroGender}
+                  onChange={(e) => setHeroGender(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.85rem',
+                    backgroundColor: '#ffffff',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value="any">Any Gender</option>
+                  <option value="male">Boys Only</option>
+                  <option value="female">Girls Only</option>
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{ padding: '0.625rem 1rem', height: '38px', fontSize: '0.875rem' }}
+              >
+                <Search size={16} /> Find Stays
+              </button>
+            </form>
+          </div>
+
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link to="/rooms" className="btn btn-primary btn-lg">
+              <Search size={18} /> Browse All Rooms (Phase 3)
+            </Link>
+
             {isAuthenticated ? (
               isOwner ? (
                 <>
-                  <Link to="/owner/dashboard" className="btn btn-primary btn-lg">
+                  <Link to="/owner/dashboard" className="btn btn-outline btn-lg">
                     <BedDouble size={18} /> Owner Dashboard
                   </Link>
                   <Link to="/owner/add-room" className="btn btn-outline btn-lg">
-                    <PlusCircle size={18} /> List Another Room
+                    <PlusCircle size={18} /> List Room
                   </Link>
                 </>
               ) : (
@@ -101,14 +226,15 @@ export default function Home() {
               )
             ) : (
               <>
-                <Link to="/register" className="btn btn-primary btn-lg">
-                  <PlusCircle size={18} /> List Hostel Room (Owner)
+                <Link to="/register" className="btn btn-outline btn-lg">
+                  <PlusCircle size={18} /> Host Room (Owner)
                 </Link>
                 <Link to="/login" className="btn btn-outline btn-lg">
                   <Key size={18} /> Sign In
                 </Link>
               </>
             )}
+
             <button onClick={fetchHealth} className="btn btn-outline btn-lg" disabled={loading}>
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
               {loading ? 'Testing...' : 'Health Check'}
@@ -119,45 +245,100 @@ export default function Home() {
 
       {/* Main Content */}
       <main className="container" style={{ marginTop: '2.5rem' }}>
-        {/* Phase 2 Feature Showcase / Test Bar */}
-        <div className="card" style={{ padding: '1.5rem', marginBottom: '2.5rem', backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }}>
+        {/* Phase 3 Feature Showcase Bar */}
+        <div className="card" style={{ padding: '1.5rem', marginBottom: '2.5rem', backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: '#10b981', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Sparkles size={20} />
+              <div style={{ width: '42px', height: '42px', borderRadius: '8px', backgroundColor: '#2563eb', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Sparkles size={22} />
               </div>
               <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#065f46' }}>
-                  Phase 2 is Live: Authentication &amp; Room Listings
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#1e40af' }}>
+                  Phase 3 is Live: Advanced Room Search, Filters &amp; Photo Gallery
                 </h3>
-                <p style={{ fontSize: '0.85rem', color: '#166534' }}>
-                  Role-based JWT Authentication (Customer &amp; Owner) &bull; Room Creation with Image Support &bull; Owner Dashboard
+                <p style={{ fontSize: '0.85rem', color: '#1d4ed8' }}>
+                  City filtering, price sorting, gender policies, responsive room discovery, fullscreen image lightbox, and host contact tools.
                 </p>
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <Link to="/register" className="btn btn-sm btn-primary">
-                Test Register
+              <Link to="/rooms" className="btn btn-sm btn-primary">
+                Explore All Rooms
               </Link>
-              <Link to="/login" className="btn btn-sm btn-outline">
-                Test Login
+              <Link to="/rooms?city=Kota" className="btn btn-sm btn-outline">
+                View Kota Stays
               </Link>
             </div>
           </div>
         </div>
 
-        {/* Recently Listed Rooms (if any in DB) */}
+        {/* Popular Exam Hubs Explorer */}
+        <div style={{ marginBottom: '3rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+            <div>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
+                Popular Entrance Exam Hubs
+              </h2>
+              <p style={{ fontSize: '0.825rem', color: '#64748b' }}>
+                Find verified budget rooms near major examination clusters
+              </p>
+            </div>
+            <Link to="/rooms" style={{ fontSize: '0.85rem', fontWeight: 700, color: '#2563eb' }}>
+              View all &rarr;
+            </Link>
+          </div>
+
+          <div className="grid grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
+            {QUICK_CITIES.map((c) => (
+              <Link
+                key={c.name}
+                to={`/rooms?city=${encodeURIComponent(c.name)}`}
+                className="card"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '1rem',
+                  gap: '1rem',
+                  textDecoration: 'none',
+                  color: 'inherit',
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease'
+                }}
+              >
+                <div style={{ width: '60px', height: '60px', borderRadius: '10px', overflow: 'hidden', flexShrink: 0, backgroundColor: '#e2e8f0' }}>
+                  <img src={c.img} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <h4 style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.15rem' }}>
+                    {c.name}
+                  </h4>
+                  <p style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.35rem' }}>
+                    {c.tag}
+                  </p>
+                  <span className="badge badge-primary" style={{ fontSize: '0.7rem' }}>
+                    {c.count}
+                  </span>
+                </div>
+                <ArrowRight size={16} color="#94a3b8" />
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* Recently Listed Rooms */}
         {recentRooms.length > 0 && (
           <div style={{ marginBottom: '3rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a' }}>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
                   Recently Listed Rooms
                 </h2>
                 <p style={{ fontSize: '0.825rem', color: '#64748b' }}>
-                  Rooms uploaded by verified hostel owners
+                  Verified accommodations uploaded by certified hostel owners
                 </p>
               </div>
+              <Link to="/rooms" style={{ fontSize: '0.85rem', fontWeight: 700, color: '#2563eb' }}>
+                Browse All Rooms &rarr;
+              </Link>
             </div>
 
             <div className="grid grid-2" style={{ gap: '1.25rem' }}>
@@ -230,7 +411,7 @@ export default function Home() {
                   <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <Server size={16} /> Express REST API
                   </span>
-                  <span className="badge badge-success">Online (Phase 2 Active)</span>
+                  <span className="badge badge-success">Online (Phase 3 Active)</span>
                 </div>
                 <p style={{ fontSize: '0.85rem', color: '#334155' }}>{health.message}</p>
                 <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>

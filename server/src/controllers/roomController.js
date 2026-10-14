@@ -285,24 +285,83 @@ const roomController = {
   },
 
   /**
-   * List available rooms with optional filters (public browsing endpoint)
+   * List available rooms with search, filters, sorting & pagination (Phase 3)
    * GET /api/rooms
    */
   async getRooms(req, res, next) {
     try {
-      const { city, gender_allowed, min_price, max_price, limit } = req.query;
-      const rooms = await RoomModel.findAllAvailable({
+      const {
+        search,
         city,
         gender_allowed,
         min_price,
         max_price,
-        limit: limit || 20
+        sort,
+        page = 1,
+        limit = 12
+      } = req.query;
+
+      const result = await RoomModel.findAllAvailable({
+        search,
+        city,
+        gender_allowed,
+        min_price,
+        max_price,
+        sort,
+        page,
+        limit
       });
 
       return res.status(200).json({
         success: true,
-        count: rooms.length,
-        rooms
+        count: result.rooms.length,
+        total: result.total,
+        page: result.page,
+        totalPages: result.totalPages,
+        limit: result.limit,
+        rooms: result.rooms
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Get distinct cities with available rooms (Phase 3)
+   * GET /api/rooms/cities
+   */
+  async getCities(req, res, next) {
+    try {
+      const cities = await RoomModel.getDistinctCities();
+      return res.status(200).json({
+        success: true,
+        cities
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Get similar rooms in the same city (Phase 3)
+   * GET /api/rooms/:id/similar
+   */
+  async getSimilarRooms(req, res, next) {
+    try {
+      const roomId = Number(req.params.id);
+      const room = await RoomModel.findById(roomId);
+
+      if (!room) {
+        return res.status(404).json({
+          success: false,
+          message: 'Room not found.'
+        });
+      }
+
+      const similarRooms = await RoomModel.findSimilarRooms(roomId, room.city, 3);
+      return res.status(200).json({
+        success: true,
+        rooms: similarRooms
       });
     } catch (error) {
       next(error);

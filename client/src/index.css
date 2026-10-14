@@ -274,3 +274,20 @@ a {
   font-size: 0.875rem;
   color: var(--text-muted);
 }
+
+/* Phase 3 Responsive Discovery Layout */
+@media (min-width: 992px) {
+  .filter-sidebar-wrapper {
+    display: block !important;
+    grid-column: span 3 !important;
+    position: sticky;
+    top: 5rem;
+  }
+  .room-listings-main {
+    grid-column: span 9 !important;
+  }
+  .mobile-filter-btn {
+    display: none !important;
+  }
+}
+

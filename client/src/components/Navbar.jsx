@@ -1,24 +1,48 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { BedDouble, LogOut, PlusCircle, LayoutDashboard, User } from 'lucide-react';
+import { BedDouble, LogOut, PlusCircle, LayoutDashboard, User, Search } from 'lucide-react';
 
 export default function Navbar() {
   const { user, isAuthenticated, isOwner, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     logout();
     navigate('/');
   };
 
+  const isExploreActive = location.pathname === '/rooms';
+
   return (
     <header className="navbar">
       <div className="container navbar-content">
-        <Link to="/" className="brand-logo">
-          <BedDouble size={26} color="#2563eb" />
-          <span>StayNight</span>
-        </Link>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+          <Link to="/" className="brand-logo">
+            <BedDouble size={26} color="#2563eb" />
+            <span>StayNight</span>
+          </Link>
+
+          <Link
+            to="/rooms"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              fontSize: '0.875rem',
+              fontWeight: 600,
+              color: isExploreActive ? '#2563eb' : '#475569',
+              padding: '0.35rem 0.75rem',
+              borderRadius: '8px',
+              backgroundColor: isExploreActive ? '#eff6ff' : 'transparent',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Search size={15} color={isExploreActive ? '#2563eb' : '#64748b'} />
+            <span>Find Rooms</span>
+          </Link>
+        </div>
 
         <div className="nav-links">
           {isAuthenticated ? (

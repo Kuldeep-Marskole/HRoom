@@ -164,7 +164,7 @@ export const authService = {
 };
 
 /**
- * Room Management Service (Phase 2)
+ * Room Management & Discovery Service (Phase 3)
  */
 export const roomService = {
   async getAllRooms(params = {}) {
@@ -172,8 +172,18 @@ export const roomService = {
     return response.data;
   },
 
+  async getCities() {
+    const response = await api.get('/rooms/cities');
+    return response.data;
+  },
+
   async getRoomById(id) {
     const response = await api.get(`/rooms/${id}`);
+    return response.data;
+  },
+
+  async getSimilarRooms(id) {
+    const response = await api.get(`/rooms/${id}/similar`);
     return response.data;
   },
 

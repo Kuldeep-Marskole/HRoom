@@ -45,7 +45,7 @@ app.get('/api/health', async (req, res) => {
     success: true,
     message: 'StayNight Backend API is running smoothly',
     version: '1.0.0',
-    phase: 'Phase 2 - Authentication & Owner Room Listing',
+    phase: 'Phase 3 - Search, Filter & Room Detail Page',
     environment: process.env.NODE_ENV || 'development',
     database: dbStatus,
     timestamp: new Date().toISOString()
@@ -58,8 +58,8 @@ app.get('/', (req, res) => {
     message: 'Welcome to StayNight API - Budget short-stay room finder for India',
     healthCheck: '/api/health',
     endpoints: {
-      auth: '/api/auth (register, login, me)',
-      rooms: '/api/rooms (list, details, my-rooms, create, update, delete)'
+      auth: '/api/auth (register, login, refresh, logout, me)',
+      rooms: '/api/rooms (list, search, filter, cities, details, similar, my-rooms, create, update, delete)'
     }
   });
 });

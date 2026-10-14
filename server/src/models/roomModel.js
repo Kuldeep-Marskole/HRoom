@@ -168,10 +168,74 @@ const RoomModel = {
   },
 
   /**
-   * Find all available rooms (public listing query helper)
+   * Find all available rooms with advanced filters, search, sorting & pagination (Phase 3)
    */
-  async findAllAvailable({ city, gender_allowed, min_price, max_price, limit = 20 } = {}) {
-    let query = `
+  async findAllAvailable({
+    search,
+    city,
+    gender_allowed,
+    min_price,
+    max_price,
+    sort = 'newest',
+    page = 1,
+    limit = 12
+  } = {}) {
+    let whereClause = 'WHERE r.is_available = TRUE';
+    const params = [];
+
+    if (search && search.trim()) {
+      whereClause += ' AND (r.title LIKE ? OR r.description LIKE ? OR r.address LIKE ? OR r.city LIKE ?)';
+      const s = `%${search.trim()}%`;
+      params.push(s, s, s, s);
+    }
+
+    if (city && city.trim() && city.toLowerCase() !== 'all') {
+      whereClause += ' AND LOWER(r.city) LIKE LOWER(?)';
+      params.push(`%${city.trim()}%`);
+    }
+
+    if (gender_allowed && ['male', 'female'].includes(gender_allowed.toLowerCase())) {
+      whereClause += ' AND (r.gender_allowed = ? OR r.gender_allowed = "any")';
+      params.push(gender_allowed.toLowerCase());
+    }
+
+    if (min_price && !isNaN(Number(min_price))) {
+      whereClause += ' AND r.price_per_night >= ?';
+      params.push(Number(min_price));
+    }
+
+    if (max_price && !isNaN(Number(max_price))) {
+      whereClause += ' AND r.price_per_night <= ?';
+      params.push(Number(max_price));
+    }
+
+    // 1. Get total count for pagination
+    const countQuery = `
+      SELECT COUNT(*) AS total
+      FROM rooms r
+      ${whereClause}
+    `;
+    const [countRows] = await pool.query(countQuery, params);
+    const total = countRows[0]?.total || 0;
+
+    // 2. Sorting
+    let orderBy = 'ORDER BY r.created_at DESC';
+    if (sort === 'price_asc') {
+      orderBy = 'ORDER BY r.price_per_night ASC, r.id ASC';
+    } else if (sort === 'price_desc') {
+      orderBy = 'ORDER BY r.price_per_night DESC, r.id DESC';
+    } else if (sort === 'oldest') {
+      orderBy = 'ORDER BY r.created_at ASC, r.id ASC';
+    } else {
+      orderBy = 'ORDER BY r.created_at DESC, r.id DESC';
+    }
+
+    // 3. Pagination
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 12));
+    const offset = (pageNum - 1) * limitNum;
+
+    const query = `
       SELECT 
         r.*,
         u.name AS owner_name,
@@ -183,34 +247,91 @@ const RoomModel = {
         ) AS images_json
       FROM rooms r
       JOIN users u ON r.owner_id = u.id
-      WHERE r.is_available = TRUE
+      ${whereClause}
+      ${orderBy}
+      LIMIT ? OFFSET ?
     `;
-    const params = [];
 
-    if (city) {
-      query += ' AND r.city LIKE ?';
-      params.push(`%${city}%`);
+    const queryParams = [...params, limitNum, offset];
+    const [rows] = await pool.query(query, queryParams);
+
+    const rooms = rows.map((r) => {
+      let images = [];
+      if (r.images_json) {
+        images = typeof r.images_json === 'string' ? JSON.parse(r.images_json) : r.images_json;
+      }
+      const { images_json, ...rest } = r;
+      return { ...rest, images: images.filter(Boolean) };
+    });
+
+    return {
+      rooms,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(total / limitNum) || 1
+    };
+  },
+
+  /**
+   * Get distinct cities with available room counts
+   */
+  async getDistinctCities() {
+    const [rows] = await pool.query(`
+      SELECT city, COUNT(*) as room_count
+      FROM rooms
+      WHERE is_available = TRUE
+      GROUP BY city
+      ORDER BY room_count DESC, city ASC
+    `);
+    return rows;
+  },
+
+  /**
+   * Get similar or recommended rooms in the same city (excluding current room)
+   */
+  async findSimilarRooms(roomId, city, limit = 3) {
+    let [rows] = await pool.query(
+      `SELECT 
+        r.*,
+        u.name AS owner_name,
+        u.phone AS owner_phone,
+        (
+          SELECT JSON_ARRAYAGG(ri.image_url) 
+          FROM room_images ri 
+          WHERE ri.room_id = r.id
+        ) AS images_json
+      FROM rooms r
+      JOIN users u ON r.owner_id = u.id
+      WHERE r.is_available = TRUE AND r.id != ? AND LOWER(r.city) LIKE LOWER(?)
+      ORDER BY r.created_at DESC
+      LIMIT ?`,
+      [Number(roomId), `%${city}%`, Number(limit)]
+    );
+
+    // If fewer than limit rooms in the same city, backfill with other available rooms
+    if (rows.length < limit) {
+      const needed = limit - rows.length;
+      const excludeIds = [Number(roomId), ...rows.map((r) => r.id)];
+      const [fallbackRows] = await pool.query(
+        `SELECT 
+          r.*,
+          u.name AS owner_name,
+          u.phone AS owner_phone,
+          (
+            SELECT JSON_ARRAYAGG(ri.image_url) 
+            FROM room_images ri 
+            WHERE ri.room_id = r.id
+          ) AS images_json
+        FROM rooms r
+        JOIN users u ON r.owner_id = u.id
+        WHERE r.is_available = TRUE AND r.id NOT IN (?)
+        ORDER BY r.created_at DESC
+        LIMIT ?`,
+        [excludeIds, Number(needed)]
+      );
+      rows = [...rows, ...fallbackRows];
     }
-
-    if (gender_allowed && gender_allowed !== 'any') {
-      query += ' AND (r.gender_allowed = ? OR r.gender_allowed = "any")';
-      params.push(gender_allowed);
-    }
-
-    if (min_price) {
-      query += ' AND r.price_per_night >= ?';
-      params.push(Number(min_price));
-    }
-
-    if (max_price) {
-      query += ' AND r.price_per_night <= ?';
-      params.push(Number(max_price));
-    }
-
-    query += ' ORDER BY r.created_at DESC LIMIT ?';
-    params.push(Number(limit));
-
-    const [rows] = await pool.query(query, params);
 
     return rows.map((r) => {
       let images = [];

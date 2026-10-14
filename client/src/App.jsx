@@ -11,6 +11,7 @@ import Register from './pages/Register';
 import OwnerDashboard from './pages/OwnerDashboard';
 import AddRoom from './pages/AddRoom';
 import RoomDetail from './pages/RoomDetail';
+import Rooms from './pages/Rooms';
 
 export default function App() {
   return (
@@ -20,9 +21,10 @@ export default function App() {
         <div style={{ flex: 1 }}>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/rooms" element={<Rooms />} />
+            <Route path="/rooms/:id" element={<RoomDetail />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
-            <Route path="/rooms/:id" element={<RoomDetail />} />
 
             {/* Owner Protected Routes */}
             <Route

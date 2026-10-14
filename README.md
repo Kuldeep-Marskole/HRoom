@@ -58,16 +58,17 @@ HRooms/
         ├── context/
         │   └── AuthContext.jsx  # React Context for user authentication state
         ├── components/
-        │   ├── Navbar.jsx       # Header & navigation bar with role badges
+        │   ├── Navbar.jsx       # Header & navigation bar with role badges & Search link
         │   ├── Footer.jsx       # Footer component
         │   └── ProtectedRoute.jsx # Role-based route guard
         ├── pages/
-        │   ├── Home.jsx         # Landing page & status dashboard
+        │   ├── Home.jsx         # Landing page with hero search & exam hub explorer
+        │   ├── Rooms.jsx        # (Phase 3) Search, multi-criteria filters & pagination
         │   ├── Login.jsx        # Login page with demo auto-fill shortcuts
         │   ├── Register.jsx     # Registration page with Customer/Owner switch
         │   ├── OwnerDashboard.jsx # Hostel Owner room management portal
         │   ├── AddRoom.jsx      # Room onboarding form with image upload
-        │   └── RoomDetail.jsx   # Single room preview & gallery
+        │   └── RoomDetail.jsx   # (Phase 3) Single room details, lightbox gallery & host actions
         └── services/
             └── api.js           # Axios instance with auth & room services
 ```
@@ -91,7 +92,28 @@ HRooms/
 
 ---
 
-## 📡 Phase 2 API Endpoints
+## 📡 Phase 3 API Endpoints & Capabilities
+
+### 🏨 Room Management & Discovery (`/api/rooms`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/rooms` | Public | List rooms with search keyword, city, price range, gender filter, sorting & pagination |
+| `GET` | `/api/rooms/cities` | Public | (Phase 3) Get distinct cities with available room counts |
+| `GET` | `/api/rooms/:id` | Public | Single room details with images & host contact info |
+| `GET` | `/api/rooms/:id/similar` | Public | (Phase 3) Get up to 3 similar rooms located in the same city |
+| `GET` | `/api/rooms/my-rooms` | Owner Only | Get all rooms listed by the logged-in owner |
+| `POST` | `/api/rooms` | Owner Only | List a new room (supports up to 5 image uploads or URLs) |
+| `PUT` | `/api/rooms/:id` | Owner Only | Update room details or toggle availability |
+| `DELETE` | `/api/rooms/:id` | Owner Only | Delete room listing and associated images |
+
+#### Supported Query Parameters on `GET /api/rooms`:
+- `search`: Keyword string matching room title, description, address, or city
+- `city`: City filter (e.g. `Kota`, `New Delhi`, `Bengaluru`, `Mumbai`, `Pune`, `Jaipur`)
+- `gender_allowed`: Policy filter (`any`, `male`, `female`)
+- `min_price` & `max_price`: Numeric budget boundaries in INR
+- `sort`: `newest` (default), `price_asc`, `price_desc`, `oldest`
+- `page`: Page number (default: 1)
+- `limit`: Rooms per page (default: 12)
 
 ### 🔐 Authentication (`/api/auth`)
 | Method | Endpoint | Access | Description |
@@ -101,16 +123,6 @@ HRooms/
 | `POST` | `/api/auth/refresh` | Public | Rotates refresh token & issues new 15-minute access token |
 | `POST` | `/api/auth/logout` | Public | Revokes refresh token in database |
 | `GET` | `/api/auth/me` | Protected | Fetch current logged-in user profile |
-
-### 🏨 Room Management (`/api/rooms`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` | `/api/rooms` | Public | List available rooms with city/price/gender filters |
-| `GET` | `/api/rooms/:id` | Public | Single room details with images & host contact info |
-| `GET` | `/api/rooms/my-rooms` | Owner Only | Get all rooms listed by the logged-in owner |
-| `POST` | `/api/rooms` | Owner Only | List a new room (supports up to 5 image uploads or URLs) |
-| `PUT` | `/api/rooms/:id` | Owner Only | Update room details or toggle availability |
-| `DELETE` | `/api/rooms/:id` | Owner Only | Delete room listing and associated images |
 
 ---
 

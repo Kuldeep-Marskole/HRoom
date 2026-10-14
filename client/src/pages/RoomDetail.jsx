@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { roomService } from '../services/api';
 import { 
   MapPin, 
@@ -13,23 +13,51 @@ import {
   AlertCircle,
   CalendarCheck,
   CheckCircle2,
-  XCircle
+  XCircle,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  X,
+  Share2,
+  Check,
+  Wifi,
+  BookOpen,
+  Droplets,
+  Zap,
+  Bath,
+  Clock,
+  Sparkles,
+  MessageCircle
 } from 'lucide-react';
 
 export default function RoomDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
+
   const [room, setRoom] = useState(null);
+  const [similarRooms, setSimilarRooms] = useState([]);
   const [activeImage, setActiveImage] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const fetchRoom = async () => {
+    const fetchRoomAndSimilar = async () => {
       setLoading(true);
       setError(null);
       try {
         const res = await roomService.getRoomById(id);
         setRoom(res.room);
+        setActiveImage(0);
+
+        // Fetch similar rooms in the same city
+        try {
+          const simRes = await roomService.getSimilarRooms(id);
+          setSimilarRooms(simRes.rooms || []);
+        } catch {
+          // Non-blocking
+        }
       } catch (err) {
         setError(err.message || 'Room not found.');
       } finally {
@@ -37,28 +65,51 @@ export default function RoomDetail() {
       }
     };
 
-    fetchRoom();
+    fetchRoomAndSimilar();
+    window.scrollTo(0, 0);
   }, [id]);
+
+  // Keyboard navigation for lightbox
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (!lightboxOpen) return;
+      const imagesCount = room?.images?.length || 1;
+      if (e.key === 'Escape') setLightboxOpen(false);
+      if (e.key === 'ArrowRight') setActiveImage((prev) => (prev + 1) % imagesCount);
+      if (e.key === 'ArrowLeft') setActiveImage((prev) => (prev - 1 + imagesCount) % imagesCount);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lightboxOpen, room]);
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(window.location.href);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2500);
+  };
 
   if (loading) {
     return (
-      <div className="container" style={{ padding: '5rem 1rem', textAlign: 'center', color: '#64748b' }}>
-        <Loader2 size={36} className="animate-spin" style={{ margin: '0 auto 1rem', color: '#2563eb' }} />
-        <p>Loading room details...</p>
+      <div className="container" style={{ padding: '6rem 1rem', textAlign: 'center', color: '#64748b' }}>
+        <Loader2 size={38} className="animate-spin" style={{ margin: '0 auto 1rem', color: '#2563eb' }} />
+        <p style={{ fontWeight: 600, fontSize: '1rem' }}>Loading room gallery &amp; details...</p>
       </div>
     );
   }
 
   if (error || !room) {
     return (
-      <div className="container" style={{ padding: '4rem 1rem', maxWidth: '500px', textAlign: 'center' }}>
-        <div className="card" style={{ padding: '2rem' }}>
-          <AlertCircle size={36} color="#ef4444" style={{ margin: '0 auto 1rem' }} />
-          <h2 style={{ fontSize: '1.25rem', marginBottom: '0.5rem' }}>Room Not Found</h2>
+      <div className="container" style={{ padding: '5rem 1rem', maxWidth: '500px', textAlign: 'center' }}>
+        <div className="card" style={{ padding: '2.5rem' }}>
+          <AlertCircle size={40} color="#ef4444" style={{ margin: '0 auto 1rem' }} />
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '0.5rem' }}>Room Not Found</h2>
           <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1.5rem' }}>
-            {error || 'The requested room could not be found or has been removed.'}
+            {error || 'The requested room listing does not exist or has been removed.'}
           </p>
-          <Link to="/" className="btn btn-primary">Return to Home</Link>
+          <Link to="/rooms" className="btn btn-primary">
+            Explore All Rooms
+          </Link>
         </div>
       </div>
     );
@@ -68,161 +119,515 @@ export default function RoomDetail() {
     ? room.images
     : ['https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80'];
 
+  const nextImage = (e) => {
+    e?.stopPropagation();
+    setActiveImage((prev) => (prev + 1) % images.length);
+  };
+
+  const prevImage = (e) => {
+    e?.stopPropagation();
+    setActiveImage((prev) => (prev - 1 + images.length) % images.length);
+  };
+
+  const cleanPhone = room.owner_phone ? room.owner_phone.replace(/\D/g, '') : '';
+  const whatsappUrl = `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(
+    `Hello ${room.owner_name}, I saw your listing for "${room.title}" in ${room.city} on StayNight. Is it available for an entrance exam stay?`
+  )}`;
+
   return (
-    <div className="container" style={{ padding: '2rem 1rem 4rem' }}>
-      <div style={{ marginBottom: '1.5rem' }}>
-        <Link to="/" className="btn btn-outline btn-sm" style={{ display: 'inline-flex', gap: '0.35rem' }}>
-          <ArrowLeft size={16} /> Back to Listings
-        </Link>
-      </div>
+    <div style={{ backgroundColor: '#f8fafc', padding: '2rem 0 5rem' }}>
+      <div className="container">
+        {/* Navigation Breadcrumb Bar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+          <Link to="/rooms" className="btn btn-outline btn-sm" style={{ display: 'inline-flex', gap: '0.35rem' }}>
+            <ArrowLeft size={16} /> Back to Search
+          </Link>
 
-      <div className="grid grid-3" style={{ gap: '2rem' }}>
-        {/* Left Column: Photos & Details (2 columns wide) */}
-        <div style={{ gridColumn: 'span 2' }}>
-          {/* Main Photo */}
-          <div style={{ borderRadius: '12px', overflow: 'hidden', height: '380px', backgroundColor: '#e2e8f0', marginBottom: '1rem', border: '1px solid #e2e8f0' }}>
-            <img
-              src={images[activeImage] || images[0]}
-              alt={room.title}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              onError={(e) => {
-                e.target.src = 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80';
-              }}
-            />
-          </div>
-
-          {/* Thumbnails */}
-          {images.length > 1 && (
-            <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.5rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
-              {images.map((img, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveImage(idx)}
-                  style={{
-                    width: '80px',
-                    height: '60px',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
-                    border: activeImage === idx ? '2px solid #2563eb' : '1px solid #e2e8f0',
-                    padding: 0,
-                    cursor: 'pointer',
-                    flexShrink: 0
-                  }}
-                >
-                  <img src={img} alt={`thumb-${idx}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Room Title & Location */}
-          <div style={{ marginBottom: '1.5rem' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-              <span className={`badge ${room.is_available ? 'badge-success' : 'badge-accent'}`}>
-                {room.is_available ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                {room.is_available ? 'Available Now' : 'Currently Occupied'}
-              </span>
-              <span className="badge badge-primary">
-                <Users size={12} />
-                {room.gender_allowed === 'any' ? 'All Genders Allowed' : `${room.gender_allowed.toUpperCase()} Only`}
-              </span>
-              <span className="badge badge-accent">
-                {room.city}
-              </span>
-            </div>
-
-            <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.5rem' }}>
-              {room.title}
-            </h1>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#64748b', fontSize: '0.95rem' }}>
-              <MapPin size={18} color="#2563eb" style={{ flexShrink: 0 }} />
-              <span>{room.address}, {room.city}</span>
-            </div>
-          </div>
-
-          {/* Description */}
-          <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.75rem' }}>About this stay</h3>
-            <p style={{ color: '#475569', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-              {room.description || 'Clean and peaceful basic room suitable for entrance exam aspirants and short-stay travelers.'}
-            </p>
-          </div>
-
-          {/* Location & Coordinates */}
-          <div className="card" style={{ padding: '1.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.75rem' }}>Location Details</h3>
-            <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
-              Coordinates: <strong>{room.latitude}, {room.longitude}</strong>
-            </p>
-            <p style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-              📍 In Phase 4, interactive Leaflet map and exact distance to nearby exam centers will be rendered here.
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="btn btn-outline btn-sm"
+            style={{ display: 'inline-flex', gap: '0.4rem', color: copiedLink ? '#10b981' : '#475569' }}
+          >
+            {copiedLink ? <Check size={14} color="#10b981" /> : <Share2 size={14} />}
+            <span>{copiedLink ? 'Link Copied!' : 'Share Listing'}</span>
+          </button>
         </div>
 
-        {/* Right Column: Pricing & Booking Box (1 column wide) */}
-        <div>
-          <div className="card" style={{ padding: '1.75rem', position: 'sticky', top: '5.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.35rem', marginBottom: '1.25rem' }}>
-              <span style={{ fontSize: '2rem', fontWeight: 800, color: '#0f172a' }}>
-                ₹{room.price_per_night}
-              </span>
-              <span style={{ color: '#64748b', fontSize: '0.9rem' }}>/ night</span>
-            </div>
+        {/* 2-Column Responsive Layout */}
+        <div className="grid grid-3" style={{ gap: '2rem', alignItems: 'start' }}>
+          {/* Left Column (2 Columns Wide): Gallery, Details, Amenities */}
+          <div style={{ gridColumn: 'span 2' }}>
+            {/* Interactive Photo Viewer */}
+            <div
+              style={{
+                position: 'relative',
+                borderRadius: '14px',
+                overflow: 'hidden',
+                height: '420px',
+                backgroundColor: '#0f172a',
+                marginBottom: '1rem',
+                border: '1px solid #e2e8f0',
+                cursor: 'pointer'
+              }}
+              onClick={() => setLightboxOpen(true)}
+            >
+              <img
+                src={images[activeImage] || images[0]}
+                alt={`${room.title} - photo ${activeImage + 1}`}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={(e) => {
+                  e.target.src = 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80';
+                }}
+              />
 
-            <div style={{ borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', padding: '1rem 0', marginBottom: '1.25rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
-                <span style={{ color: '#64748b' }}>Stay Type</span>
-                <span style={{ fontWeight: 600 }}>1–2 Night Budget Stay</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
-                <span style={{ color: '#64748b' }}>Gender Policy</span>
-                <span style={{ fontWeight: 600 }}>{room.gender_allowed.toUpperCase()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem' }}>
-                <span style={{ color: '#64748b' }}>Verified Hostel</span>
-                <span style={{ color: '#10b981', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                  <ShieldCheck size={14} /> Yes
+              {/* Prev / Next Carousel Buttons */}
+              {images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={prevImage}
+                    style={{
+                      position: 'absolute',
+                      left: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '50%',
+                      width: '38px',
+                      height: '38px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                    title="Previous Photo"
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={nextImage}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '50%',
+                      width: '38px',
+                      height: '38px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                    title="Next Photo"
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                </>
+              )}
+
+              {/* Photo Counter Pill */}
+              <div style={{ position: 'absolute', bottom: '12px', right: '12px', display: 'flex', gap: '0.5rem' }}>
+                <span className="badge" style={{ backgroundColor: 'rgba(0,0,0,0.7)', color: 'white', fontSize: '0.75rem' }}>
+                  Photo {activeImage + 1} of {images.length}
+                </span>
+                <span className="badge" style={{ backgroundColor: 'rgba(0,0,0,0.7)', color: 'white', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <Maximize2 size={12} /> Click to Enlarge
                 </span>
               </div>
             </div>
 
-            {/* Host Info */}
-            <div style={{ backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '8px', marginBottom: '1.5rem', border: '1px solid #e2e8f0' }}>
-              <p style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem' }}>
-                HOST / MANAGER CONTACT
-              </p>
-              <p style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>{room.owner_name}</p>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#475569', fontSize: '0.85rem', marginTop: '0.35rem' }}>
-                <Phone size={14} />
-                <span>{room.owner_phone}</span>
+            {/* Thumbnail Strip */}
+            {images.length > 1 && (
+              <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.75rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
+                {images.map((img, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActiveImage(idx)}
+                    style={{
+                      width: '90px',
+                      height: '65px',
+                      borderRadius: '8px',
+                      overflow: 'hidden',
+                      border: activeImage === idx ? '3px solid #2563eb' : '2px solid transparent',
+                      padding: 0,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      opacity: activeImage === idx ? 1 : 0.65,
+                      transition: 'opacity 0.15s ease'
+                    }}
+                  >
+                    <img src={img} alt={`thumb-${idx}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </button>
+                ))}
               </div>
-              {room.owner_email && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#64748b', fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                  <Mail size={13} />
-                  <span>{room.owner_email}</span>
-                </div>
-              )}
+            )}
+
+            {/* Title & Key Badges */}
+            <div style={{ marginBottom: '1.75rem' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                <span className={`badge ${room.is_available ? 'badge-success' : 'badge-accent'}`}>
+                  {room.is_available ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                  {room.is_available ? 'Available Now' : 'Currently Occupied'}
+                </span>
+                <span className="badge badge-primary">
+                  <Users size={12} />
+                  {room.gender_allowed === 'any' ? 'All Genders Allowed' : `${room.gender_allowed.toUpperCase()} Only`}
+                </span>
+                <span className="badge badge-accent">
+                  <MapPin size={12} /> {room.city}
+                </span>
+                <span className="badge" style={{ backgroundColor: '#ecfdf5', color: '#065f46' }}>
+                  <ShieldCheck size={12} /> Verified Hostel Partner
+                </span>
+              </div>
+
+              <h1 style={{ fontSize: '1.875rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.5rem', lineHeight: 1.25 }}>
+                {room.title}
+              </h1>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#64748b', fontSize: '0.95rem' }}>
+                <MapPin size={18} color="#2563eb" style={{ flexShrink: 0 }} />
+                <span>{room.address}, {room.city}</span>
+              </div>
             </div>
 
-            <button
-              disabled={!room.is_available}
-              className="btn btn-primary btn-lg"
-              style={{ width: '100%', marginBottom: '0.75rem' }}
-              onClick={() => alert('Booking & Razorpay checkout is scheduled for Phase 5!')}
-            >
-              <CalendarCheck size={18} />
-              {room.is_available ? 'Book Now (Phase 5)' : 'Currently Unavailable'}
-            </button>
+            {/* Room Amenities Grid */}
+            <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Sparkles size={18} color="#2563eb" /> Included Amenities for Exam Aspirants
+              </h3>
 
-            <p style={{ fontSize: '0.75rem', color: '#94a3b8', textAlign: 'center' }}>
-              Instant confirmation &bull; No advance deposit needed
-            </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                    <Wifi size={16} />
+                  </div>
+                  <span>High-Speed Wi-Fi</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                    <BookOpen size={16} />
+                  </div>
+                  <span>Dedicated Study Desk &amp; Chair</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                    <Droplets size={16} />
+                  </div>
+                  <span>RO Purified Drinking Water</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                    <Zap size={16} />
+                  </div>
+                  <span>24/7 Power Backup</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                    <Bath size={16} />
+                  </div>
+                  <span>Hot Water Geyser</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                    <ShieldCheck size={16} />
+                  </div>
+                  <span>CCTV &amp; Biometric Security</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Description */}
+            <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.75rem' }}>About this stay</h3>
+              <p style={{ color: '#475569', lineHeight: 1.6, whiteSpace: 'pre-line', fontSize: '0.925rem' }}>
+                {room.description || 'Clean, peaceful, and secure basic accommodation designed specifically for students taking exams and solo budget travelers needing 1–2 nights of stay.'}
+              </p>
+            </div>
+
+            {/* House Rules & Important Guidelines */}
+            <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Clock size={18} color="#2563eb" /> Check-in &amp; Guidelines
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem', marginBottom: '1rem' }}>
+                <div style={{ backgroundColor: '#f8fafc', padding: '0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>CHECK-IN TIME</span>
+                  <p style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>11:00 AM onwards</p>
+                </div>
+                <div style={{ backgroundColor: '#f8fafc', padding: '0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>CHECK-OUT TIME</span>
+                  <p style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>10:00 AM</p>
+                </div>
+              </div>
+              <ul style={{ paddingLeft: '1.25rem', color: '#64748b', fontSize: '0.85rem', lineHeight: 1.6 }}>
+                <li>A valid Student ID or Government ID (Aadhaar / Voter ID / Passport) is required at check-in.</li>
+                <li>Strict quiet study hours observed between 10:00 PM and 6:00 AM.</li>
+                <li>Smoking, alcohol, and disruptive conduct are strictly prohibited.</li>
+              </ul>
+            </div>
+
+            {/* Phase 4 Leaflet Map Placeholder */}
+            <div className="card" style={{ padding: '1.5rem' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.5rem' }}>Location Coordinates</h3>
+              <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
+                Latitude: <strong>{room.latitude}</strong> &bull; Longitude: <strong>{room.longitude}</strong>
+              </p>
+              <div style={{ backgroundColor: '#eff6ff', border: '1px dashed #93c5fd', borderRadius: '8px', padding: '1rem', color: '#1e40af', fontSize: '0.85rem' }}>
+                📍 <strong>Coming in Phase 4:</strong> Interactive Leaflet map with live route and Haversine formula calculation to the nearest exam center!
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column (1 Column Wide): Pricing & Booking Box */}
+          <div>
+            <div className="card" style={{ padding: '1.75rem', position: 'sticky', top: '5.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.35rem', marginBottom: '1.25rem' }}>
+                <span style={{ fontSize: '2.25rem', fontWeight: 800, color: '#0f172a' }}>
+                  ₹{room.price_per_night}
+                </span>
+                <span style={{ color: '#64748b', fontSize: '0.9rem' }}>/ night</span>
+              </div>
+
+              <div style={{ borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', padding: '1rem 0', marginBottom: '1.25rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
+                  <span style={{ color: '#64748b' }}>Stay Type</span>
+                  <span style={{ fontWeight: 600 }}>1–2 Night Budget Stay</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
+                  <span style={{ color: '#64748b' }}>Gender Allowed</span>
+                  <span style={{ fontWeight: 600 }}>{room.gender_allowed.toUpperCase()}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem' }}>
+                  <span style={{ color: '#64748b' }}>Host Verification</span>
+                  <span style={{ color: '#10b981', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <ShieldCheck size={14} /> Verified Partner
+                  </span>
+                </div>
+              </div>
+
+              {/* Host Contact Box */}
+              <div style={{ backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem', border: '1px solid #e2e8f0' }}>
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem' }}>
+                  HOST / MANAGER DETAILS
+                </p>
+                <p style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>{room.owner_name}</p>
+
+                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
+                  <a
+                    href={`tel:${room.owner_phone}`}
+                    className="btn btn-outline btn-sm"
+                    style={{ flex: 1, fontSize: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem' }}
+                  >
+                    <Phone size={13} /> Call Host
+                  </a>
+                  {room.owner_phone && (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline btn-sm"
+                      style={{ flex: 1, fontSize: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem', color: '#16a34a', borderColor: '#bbf7d0' }}
+                    >
+                      <MessageCircle size={13} /> WhatsApp
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* Booking CTA */}
+              <button
+                disabled={!room.is_available}
+                className="btn btn-primary btn-lg"
+                style={{ width: '100%', marginBottom: '0.75rem' }}
+                onClick={() => alert('Booking & Razorpay payment integration is scheduled for Phase 5!')}
+              >
+                <CalendarCheck size={18} />
+                {room.is_available ? 'Book Now (Phase 5)' : 'Currently Unavailable'}
+              </button>
+
+              <p style={{ fontSize: '0.75rem', color: '#94a3b8', textAlign: 'center' }}>
+                🔒 Safe booking &bull; Instant SMS confirmation &bull; No deposit
+              </p>
+            </div>
           </div>
         </div>
+
+        {/* Similar Rooms in the Same City (Phase 3 Feature) */}
+        {similarRooms.length > 0 && (
+          <div style={{ marginTop: '4rem', paddingTop: '2.5rem', borderTop: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+              <div>
+                <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
+                  Other Available Stays in {room.city}
+                </h2>
+                <p style={{ color: '#64748b', fontSize: '0.85rem' }}>
+                  Explore more budget-friendly verified student rooms in the same area
+                </p>
+              </div>
+              <Link to={`/rooms?city=${encodeURIComponent(room.city)}`} className="btn btn-outline btn-sm">
+                View All in {room.city} &rarr;
+              </Link>
+            </div>
+
+            <div className="grid grid-3" style={{ gap: '1.25rem' }}>
+              {similarRooms.map((simRoom) => (
+                <Link
+                  key={simRoom.id}
+                  to={`/rooms/${simRoom.id}`}
+                  className="card"
+                  style={{ display: 'flex', flexDirection: 'column' }}
+                >
+                  <div style={{ height: '160px', position: 'relative', overflow: 'hidden', backgroundColor: '#e2e8f0' }}>
+                    <img
+                      src={simRoom.images?.[0] || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=600&q=80'}
+                      alt={simRoom.title}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                    <div style={{ position: 'absolute', bottom: '8px', left: '8px' }}>
+                      <span className="badge" style={{ backgroundColor: 'rgba(0,0,0,0.8)', color: 'white', fontWeight: 700 }}>
+                        ₹{simRoom.price_per_night} / night
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ padding: '1rem' }}>
+                    <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: '0.3rem', color: '#0f172a' }}>
+                      {simRoom.title}
+                    </h4>
+                    <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                      {simRoom.address}, {simRoom.city}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Fullscreen Lightbox Modal */}
+      {lightboxOpen && (
+        <div
+          onClick={() => setLightboxOpen(false)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          {/* Close Button */}
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(false)}
+            style={{
+              position: 'absolute',
+              top: '20px',
+              right: '20px',
+              backgroundColor: 'rgba(255,255,255,0.2)',
+              border: 'none',
+              borderRadius: '50%',
+              width: '44px',
+              height: '44px',
+              color: 'white',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <X size={24} />
+          </button>
+
+          {/* Lightbox Main Image */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '90vw', maxHeight: '85vh', position: 'relative' }}
+          >
+            <img
+              src={images[activeImage]}
+              alt={`Full size ${activeImage + 1}`}
+              style={{ maxWidth: '100%', maxHeight: '85vh', objectFit: 'contain', borderRadius: '8px' }}
+            />
+
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={prevImage}
+                  style={{
+                    position: 'absolute',
+                    left: '-20px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    backgroundColor: 'rgba(255,255,255,0.9)',
+                    border: 'none',
+                    borderRadius: '50%',
+                    width: '42px',
+                    height: '42px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 6px rgba(0,0,0,0.3)'
+                  }}
+                >
+                  <ChevronLeft size={24} color="#0f172a" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={nextImage}
+                  style={{
+                    position: 'absolute',
+                    right: '-20px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    backgroundColor: 'rgba(255,255,255,0.9)',
+                    border: 'none',
+                    borderRadius: '50%',
+                    width: '42px',
+                    height: '42px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 6px rgba(0,0,0,0.3)'
+                  }}
+                >
+                  <ChevronRight size={24} color="#0f172a" />
+                </button>
+              </>
+            )}
+
+            <div style={{ textAlign: 'center', color: 'white', marginTop: '0.75rem', fontSize: '0.85rem' }}>
+              Photo {activeImage + 1} of {images.length} &bull; Use Left / Right arrow keys or Esc to close
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

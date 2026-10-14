@@ -145,9 +145,232 @@ const seedPlaces = [
   }
 ];
 
+/**
+ * Seed dataset: Demo Hostel Owners and Students for testing
+ */
+const bcrypt = require('bcryptjs');
+
+const seedUsers = [
+  {
+    name: 'Ramesh Sharma',
+    email: 'owner.sharma@staynight.com',
+    password: 'OwnerPass123!',
+    phone: '9876543210',
+    gender: 'male',
+    role: 'owner'
+  },
+  {
+    name: 'Sunita Gupta',
+    email: 'owner.gupta@staynight.com',
+    password: 'OwnerPass123!',
+    phone: '9876543211',
+    gender: 'female',
+    role: 'owner'
+  },
+  {
+    name: 'Anand Patel',
+    email: 'owner.patel@staynight.com',
+    password: 'OwnerPass123!',
+    phone: '9876543212',
+    gender: 'male',
+    role: 'owner'
+  },
+  {
+    name: 'Rahul Verma',
+    email: 'rahul.student@staynight.com',
+    password: 'StudentPass123!',
+    phone: '9123456780',
+    gender: 'male',
+    role: 'customer'
+  },
+  {
+    name: 'Priya Sen',
+    email: 'priya.student@staynight.com',
+    password: 'StudentPass123!',
+    phone: '9123456781',
+    gender: 'female',
+    role: 'customer'
+  }
+];
+
+/**
+ * Seed dataset: Realistic demo rooms across Indian student & exam hubs
+ */
+const seedRooms = [
+  {
+    owner_email: 'owner.sharma@staynight.com',
+    title: 'Allen Sankalp Boys Hostel - AC Study Room',
+    description: 'Specially designed for JEE and NEET aspirants with quiet study desk, ergonomic chair, high-speed Wi-Fi, and 24/7 power backup. Only 500m from Allen Sankalp campus.',
+    price_per_night: 450,
+    address: 'Plot 42, Indraprastha Industrial Area, Road No. 1',
+    city: 'Kota',
+    latitude: 25.138800,
+    longitude: 75.842300,
+    gender_allowed: 'male',
+    images: [
+      'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.gupta@staynight.com',
+    title: 'Sarvottam Girls Residency - Near Landmark City',
+    description: 'Safe, gated hostel with biometric entry, RO drinking water, and clean attached bathroom. Walking distance to major coaching institutes in Kunadi.',
+    price_per_night: 600,
+    address: 'B-12, Landmark City, Kunadi',
+    city: 'Kota',
+    latitude: 25.195000,
+    longitude: 75.820000,
+    gender_allowed: 'female',
+    images: [
+      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.sharma@staynight.com',
+    title: 'Vigyan Nagar Exam Stay (5 Min to iON Digital)',
+    description: 'Affordable single/twin bed room equipped with charging ports, hot water geyser, and quiet night hours so entrance exam students can sleep peacefully.',
+    price_per_night: 350,
+    address: 'Sector B, Vigyan Nagar',
+    city: 'Kota',
+    latitude: 25.143200,
+    longitude: 75.849600,
+    gender_allowed: 'any',
+    images: [
+      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1540518614846-7ede433c4ef3?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.patel@staynight.com',
+    title: 'North Campus DU Student Dorm & Private Room',
+    description: 'Centrally located near Vishwavidyalaya Metro Station and Delhi University North Campus colleges. High-speed fiber internet and complimentary morning tea.',
+    price_per_night: 550,
+    address: 'House 88, Old Gupta Colony, Vijay Nagar',
+    city: 'New Delhi',
+    latitude: 28.692000,
+    longitude: 77.208000,
+    gender_allowed: 'any',
+    images: [
+      'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.sharma@staynight.com',
+    title: 'Hauz Khas IIT Hostel Annex - Quiet Study Stay',
+    description: 'Ideal for GATE and research candidates visiting IIT Delhi. 10 minutes walking from Hauz Khas Metro. Clean linen, AC, and reading lamp included.',
+    price_per_night: 750,
+    address: 'Jia Sarai, Near IIT Gate 1',
+    city: 'New Delhi',
+    latitude: 28.546000,
+    longitude: 77.194000,
+    gender_allowed: 'male',
+    images: [
+      'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.gupta@staynight.com',
+    title: 'Rohini Sector 16 Girls PG & Short-Stay',
+    description: 'Gated society room with dedicated warden, pure vegetarian mess facility option, and very close to major CBSE / Entrance exam centers.',
+    price_per_night: 500,
+    address: 'Pocket 3, Sector 16, Rohini',
+    city: 'New Delhi',
+    latitude: 28.729000,
+    longitude: 77.125000,
+    gender_allowed: 'female',
+    images: [
+      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.patel@staynight.com',
+    title: 'Whitefield iON Exam Stay - AC Room with Wi-Fi',
+    description: 'Strategically located 1.2km from iON Digital Zone Whitefield. Avoid Bengaluru morning traffic and walk comfortably to your exam center on exam day.',
+    price_per_night: 650,
+    address: 'EPIP Zone, Near ITPL Main Road, Whitefield',
+    city: 'Bengaluru',
+    latitude: 12.982000,
+    longitude: 77.725000,
+    gender_allowed: 'any',
+    images: [
+      'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.patel@staynight.com',
+    title: 'IISc Gate Residency - Malleswaram Budget Room',
+    description: 'Convenient and peaceful stay for students visiting IISc Bangalore or appearing for entrance tests near Yeshwanthpur/Malleswaram.',
+    price_per_night: 700,
+    address: '15th Cross, Malleswaram West',
+    city: 'Bengaluru',
+    latitude: 13.018000,
+    longitude: 77.568000,
+    gender_allowed: 'any',
+    images: [
+      'https://images.unsplash.com/photo-1540518614846-7ede433c4ef3?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.sharma@staynight.com',
+    title: 'Powai Lake View Room near IIT Bombay',
+    description: 'Well-maintained studio-style room just 5 minutes from IIT Bombay Main Gate. Ideal for visiting scholars, GATE aspirants, and parents.',
+    price_per_night: 800,
+    address: 'Opposite IIT Main Gate, Powai',
+    city: 'Mumbai',
+    latitude: 19.129000,
+    longitude: 72.915000,
+    gender_allowed: 'any',
+    images: [
+      'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.gupta@staynight.com',
+    title: 'Shivajinagar Student Hostel - Near COEP & Station',
+    description: 'Clean budget dormitory and twin rooms situated in Pune educational hub, close to COEP Tech University and Pune Junction.',
+    price_per_night: 450,
+    address: 'JM Road, Shivajinagar',
+    city: 'Pune',
+    latitude: 18.528000,
+    longitude: 73.848000,
+    gender_allowed: 'any',
+    images: [
+      'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80'
+    ]
+  },
+  {
+    owner_email: 'owner.sharma@staynight.com',
+    title: 'Malviya Nagar MNIT Jaipur Student Stay',
+    description: 'Peaceful residential neighborhood room, 500m from MNIT Jaipur campus. Complete with study table, cooler, and fast Wi-Fi.',
+    price_per_night: 400,
+    address: 'Sector 3, Malviya Nagar',
+    city: 'Jaipur',
+    latitude: 26.862000,
+    longitude: 75.815000,
+    gender_allowed: 'any',
+    images: [
+      'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'
+    ]
+  }
+];
+
 async function runSeed() {
   console.log('----------------------------------------------------');
-  console.log(' StayNight - Initial Data Seeding Script');
+  console.log(' StayNight - Initial Data Seeding Script (Phase 3)');
   console.log('----------------------------------------------------');
 
   const connection = await mysql.createConnection({
@@ -159,11 +382,10 @@ async function runSeed() {
   });
 
   try {
-    console.log('[1/2] Seeding `places` table with exam centers, colleges, stations, airports...');
-
-    let insertedCount = 0;
+    // 1. Seed Places
+    console.log('[1/3] Seeding `places` table with exam centers, colleges, stations, airports...');
+    let insertedPlaces = 0;
     for (const place of seedPlaces) {
-      // Check if place already exists in this city to prevent duplicate rows on re-seed
       const [existing] = await connection.query(
         'SELECT id FROM places WHERE name = ? AND city = ? LIMIT 1',
         [place.name, place.city]
@@ -174,16 +396,78 @@ async function runSeed() {
           'INSERT INTO places (name, type, city, latitude, longitude) VALUES (?, ?, ?, ?, ?)',
           [place.name, place.type, place.city, place.latitude, place.longitude]
         );
-        insertedCount++;
+        insertedPlaces++;
+      }
+    }
+    const [totalPlaces] = await connection.query('SELECT COUNT(*) as count FROM places');
+    console.log(`      Added ${insertedPlaces} new places. Total places in database: ${totalPlaces[0].count}`);
+
+    // 2. Seed Users
+    console.log('[2/3] Seeding `users` table with demo owners and students...');
+    const userMap = {}; // email -> id
+    for (const u of seedUsers) {
+      const [existing] = await connection.query(
+        'SELECT id, email FROM users WHERE email = ? LIMIT 1',
+        [u.email]
+      );
+
+      if (existing.length === 0) {
+        const hash = await bcrypt.hash(u.password, 10);
+        const [res] = await connection.query(
+          'INSERT INTO users (name, email, password_hash, phone, gender, role) VALUES (?, ?, ?, ?, ?, ?)',
+          [u.name, u.email, hash, u.phone, u.gender, u.role]
+        );
+        userMap[u.email] = res.insertId;
+        console.log(`      Created ${u.role}: ${u.name} (${u.email})`);
+      } else {
+        userMap[u.email] = existing[0].id;
       }
     }
 
-    const [totalRows] = await connection.query('SELECT COUNT(*) as count FROM places');
-    console.log(`      Added ${insertedCount} new places. Total places in database: ${totalRows[0].count}`);
+    // 3. Seed Rooms & Room Images
+    console.log('[3/3] Seeding `rooms` and `room_images` with diverse demo listings...');
+    let insertedRooms = 0;
+    for (const room of seedRooms) {
+      const ownerId = userMap[room.owner_email];
+      if (!ownerId) continue;
 
-    console.log('[2/2] Verification sample of seeded places:');
-    const [sample] = await connection.query('SELECT id, name, type, city, latitude, longitude FROM places LIMIT 5');
-    console.table(sample);
+      const [existing] = await connection.query(
+        'SELECT id FROM rooms WHERE title = ? AND city = ? LIMIT 1',
+        [room.title, room.city]
+      );
+
+      if (existing.length === 0) {
+        const [res] = await connection.query(
+          `INSERT INTO rooms 
+            (owner_id, title, description, price_per_night, address, city, latitude, longitude, is_available, gender_allowed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?)`,
+          [
+            ownerId,
+            room.title,
+            room.description,
+            room.price_per_night,
+            room.address,
+            room.city,
+            room.latitude,
+            room.longitude,
+            room.gender_allowed
+          ]
+        );
+        const roomId = res.insertId;
+
+        // Insert images
+        if (room.images && room.images.length > 0) {
+          const imgValues = room.images.map((url) => [roomId, url]);
+          await connection.query(
+            'INSERT INTO room_images (room_id, image_url) VALUES ?',
+            [imgValues]
+          );
+        }
+        insertedRooms++;
+      }
+    }
+    const [totalRooms] = await connection.query('SELECT COUNT(*) as count FROM rooms');
+    console.log(`      Added ${insertedRooms} new rooms. Total rooms in database: ${totalRooms[0].count}`);
 
     console.log('\nSeeding completed successfully!');
     console.log('----------------------------------------------------');
