@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback , useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { roomService } from '../services/api';
 import {
@@ -119,6 +119,37 @@ export default function Rooms() {
     fetchRooms();
   }, [fetchRooms]);
 
+  // 1. Create a reference to the search input element
+  const searchInputRef = useRef(null);
+  
+  useEffect(() => {
+    // 2. Define the event handler function
+    const handleKeyDown = (event) => {
+      if (event.key === '/') {
+          
+        // 3. Check if the user is already focused on an input/textarea
+        const activeTag = document.activeElement.tagName.toLowerCase();
+        if (activeTag === 'input' || activeTag === 'textarea') {
+          return; // Do nothing if they are already typing
+        }
+  
+        // 4. Prevent the '/' from being typed into the search bar
+        event.preventDefault();
+  
+        // 5. Focus the input using the React ref
+        if (searchInputRef.current) {
+          searchInputRef.current.focus();
+        }
+      }
+    };
+  
+    // 6. Attach the event listener when the component mounts
+    document.addEventListener('keydown', handleKeyDown);
+    // 7. Cleanup the event listener when the component unmounts
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []); // The empty array ensures this effect only runs once on mount
   // Handlers
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -165,9 +196,6 @@ export default function Rooms() {
       <section style={{ backgroundColor: '#ffffff', borderBottom: '1px solid #e2e8f0', padding: '2rem 1rem' }}>
         <div className="container">
           <div style={{ maxWidth: '800px', margin: '0 auto', textAlign: 'center' }}>
-            <span className="badge badge-primary" style={{ marginBottom: '0.75rem' }}>
-              <Sparkles size={13} /> Phase 3 Live &bull; Search &amp; Filter
-            </span>
             <h1 style={{ fontSize: '1.875rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.5rem' }}>
               Explore Budget Exam &amp; Short-Stay Rooms
             </h1>
@@ -180,6 +208,7 @@ export default function Rooms() {
               <div style={{ position: 'relative', flex: 1 }}>
                 <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                 <input
+                  ref={searchInputRef} 
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -340,7 +369,7 @@ export default function Rooms() {
             }}
             className="filter-sidebar-wrapper"
           >
-            <div className="card" style={{ padding: '1.25rem' }}>
+            <div className="utility-card" style={{ padding: '1.25rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.75rem' }}>
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <SlidersHorizontal size={16} color="#2563eb" /> Filter Stays
@@ -495,7 +524,7 @@ export default function Rooms() {
                 </button>
               </div>
             ) : rooms.length === 0 ? (
-              <div className="card" style={{ padding: '4rem 1.5rem', textAlign: 'center' }}>
+              <div className="utility-card" style={{ padding: '4rem 1.5rem', textAlign: 'center' }}>
                 <BedDouble size={48} color="#94a3b8" style={{ margin: '0 auto 1rem' }} />
                 <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: '0.5rem' }}>
                   No Rooms Found

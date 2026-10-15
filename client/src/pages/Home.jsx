@@ -98,11 +98,6 @@ export default function Home() {
       {/* Hero Section */}
       <section className="hero">
         <div className="container">
-          <div style={{ marginBottom: '1rem' }}>
-            <span className="badge badge-accent">
-              🎓 College Assignment Project &bull; 5-Day Guided Build
-            </span>
-          </div>
           <h1>
             Affordable 1–2 Night Stays for Students &amp; Travelers
           </h1>
@@ -206,7 +201,7 @@ export default function Home() {
 
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link to="/rooms" className="btn btn-primary btn-lg">
-              <Search size={18} /> Browse All Rooms (Phase 3)
+              <Search size={18} /> Browse All Rooms
             </Link>
 
             {isAuthenticated ? (
@@ -234,44 +229,12 @@ export default function Home() {
                 </Link>
               </>
             )}
-
-            <button onClick={fetchHealth} className="btn btn-outline btn-lg" disabled={loading}>
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-              {loading ? 'Testing...' : 'Health Check'}
-            </button>
           </div>
         </div>
       </section>
 
       {/* Main Content */}
       <main className="container" style={{ marginTop: '2.5rem' }}>
-        {/* Phase 3 Feature Showcase Bar */}
-        <div className="card" style={{ padding: '1.5rem', marginBottom: '2.5rem', backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div style={{ width: '42px', height: '42px', borderRadius: '8px', backgroundColor: '#2563eb', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Sparkles size={22} />
-              </div>
-              <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#1e40af' }}>
-                  Phase 3 is Live: Advanced Room Search, Filters &amp; Photo Gallery
-                </h3>
-                <p style={{ fontSize: '0.85rem', color: '#1d4ed8' }}>
-                  City filtering, price sorting, gender policies, responsive room discovery, fullscreen image lightbox, and host contact tools.
-                </p>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <Link to="/rooms" className="btn btn-sm btn-primary">
-                Explore All Rooms
-              </Link>
-              <Link to="/rooms?city=Kota" className="btn btn-sm btn-outline">
-                View Kota Stays
-              </Link>
-            </div>
-          </div>
-        </div>
-
         {/* Popular Exam Hubs Explorer */}
         <div style={{ marginBottom: '3rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
@@ -378,97 +341,6 @@ export default function Home() {
             </div>
           </div>
         )}
-
-        {/* Phase Health Check Card */}
-        <div className="card" style={{ padding: '1.5rem', marginBottom: '2.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Server size={22} color="#2563eb" />
-              API &amp; Database Health Status
-            </h2>
-            <span className="badge badge-primary">Express &bull; MySQL &bull; JWT</span>
-          </div>
-
-          {loading ? (
-            <div style={{ padding: '1.5rem', textAlign: 'center', color: '#64748b' }}>
-              <p>Pinging backend at <code>/api/health</code>...</p>
-            </div>
-          ) : error ? (
-            <div style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '1rem', borderRadius: '8px', color: '#991b1b' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-                <AlertCircle size={18} />
-                Backend Unreachable
-              </div>
-              <p style={{ fontSize: '0.875rem' }}>{error}</p>
-              <p style={{ fontSize: '0.8rem', marginTop: '0.5rem', color: '#7f1d1d' }}>
-                💡 Tip: Start the backend server by running <code>npm run dev --prefix server</code>.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-2">
-              <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                  <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Server size={16} /> Express REST API
-                  </span>
-                  <span className="badge badge-success">Online (Phase 3 Active)</span>
-                </div>
-                <p style={{ fontSize: '0.85rem', color: '#334155' }}>{health.message}</p>
-                <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
-                  Version: {health.version} &bull; Phase: {health.phase}
-                </p>
-              </div>
-
-              <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                  <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Database size={16} /> MySQL Database
-                  </span>
-                  {health.database === 'connected' ? (
-                    <span className="badge badge-success">Connected</span>
-                  ) : (
-                    <span className="badge badge-accent">{health.database}</span>
-                  )}
-                </div>
-                <p style={{ fontSize: '0.85rem', color: '#334155' }}>
-                  Database status: <strong>{health.database}</strong>
-                </p>
-                <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
-                  Schema: <code>staynight_db</code> (users, rooms, room_images, places, bookings)
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Roadmap Cards */}
-        <div style={{ marginBottom: '1rem' }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-            <Layers size={22} color="#2563eb" />
-            Project Build Roadmap (5-Day Plan)
-          </h2>
-        </div>
-
-        <div className="grid grid-3">
-          {phases.map((p, idx) => {
-            const isCompleted = p.status.includes('Completed');
-            const isActive = p.status.includes('Active');
-            return (
-              <div key={idx} className="card" style={{ padding: '1.25rem', borderLeft: isActive ? '4px solid #2563eb' : isCompleted ? '4px solid #10b981' : '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <span style={{ fontWeight: 800, fontSize: '0.85rem', color: isActive ? '#2563eb' : isCompleted ? '#10b981' : '#64748b' }}>
-                    {p.num}
-                  </span>
-                  <span className={`badge ${isCompleted ? 'badge-success' : isActive ? 'badge-primary' : 'badge-outline'}`}>
-                    {p.status}
-                  </span>
-                </div>
-                <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.35rem' }}>{p.title}</h3>
-                <p style={{ fontSize: '0.825rem', color: '#64748b' }}>{p.desc}</p>
-              </div>
-            );
-          })}
-        </div>
       </main>
     </div>
   );

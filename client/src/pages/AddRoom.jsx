@@ -135,7 +135,7 @@ export default function AddRoom() {
         </Link>
       </div>
 
-      <div className="card" style={{ padding: '2rem' }}>
+      <div className="utility-card" style={{ padding: '2rem' }}>
         <div style={{ marginBottom: '2rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
             <span className="badge badge-accent">Hostel Room Onboarding</span>

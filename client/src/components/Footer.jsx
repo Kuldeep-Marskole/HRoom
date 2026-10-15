@@ -8,7 +8,7 @@ export default function Footer() {
           StayNight &bull; Budget Short-Stay Room Finder for India
         </p>
         <p style={{ fontSize: '0.8rem' }}>
-          College Assignment Project (5-Day Structured Build) &bull; React + Node.js + MySQL
+          College Assignment Project &bull; React + Node.js + MySQL
         </p>
       </div>
     </footer>

@@ -185,7 +185,7 @@ export default function MyBookings() {
             <p style={{ fontWeight: 600 }}>Loading your reservations...</p>
           </div>
         ) : error ? (
-          <div className="card" style={{ padding: '2.5rem', textAlign: 'center', maxWidth: '500px', margin: '0 auto' }}>
+          <div className="utility-card" style={{ padding: '2.5rem', textAlign: 'center', maxWidth: '500px', margin: '0 auto' }}>
             <AlertCircle size={40} color="#ef4444" style={{ margin: '0 auto 1rem' }} />
             <h3 style={{ fontSize: '1.2rem', fontWeight: 800, marginBottom: '0.5rem' }}>Failed to Load Bookings</h3>
             <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1.5rem' }}>{error}</p>
@@ -194,7 +194,7 @@ export default function MyBookings() {
         ) : filteredBookings.length === 0 ? (
           /* Empty State */
           <div
-            className="card"
+            className="utility-card"
             style={{
               padding: '4rem 1.5rem',
               textAlign: 'center',

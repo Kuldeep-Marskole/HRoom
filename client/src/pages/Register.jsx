@@ -51,7 +51,7 @@ export default function Register() {
 
   return (
     <div className="container" style={{ padding: '3rem 1rem', maxWidth: '520px' }}>
-      <div className="card" style={{ padding: '2rem' }}>
+      <div className="utility-card" style={{ padding: '2rem' }}>
         <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
           <div
             style={{

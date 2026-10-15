@@ -149,6 +149,17 @@ a {
 
 .card:hover {
   box-shadow: var(--shadow-md);
+  transform: scale(1.1);
+  z-index: 2;
+}
+/* Filter, Logi */
+.utility-card {
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 /* Navbar */

@@ -271,7 +271,7 @@ export default function OwnerDashboard() {
               </div>
             </div>
           ) : rooms.length === 0 ? (
-            <div className="card" style={{ padding: '3.5rem 1.5rem', textAlign: 'center' }}>
+            <div className="utility-card" style={{ padding: '3.5rem 1.5rem', textAlign: 'center' }}>
               <div
                 style={{
                   width: '64px',
