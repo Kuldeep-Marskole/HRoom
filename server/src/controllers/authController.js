@@ -289,10 +289,143 @@ async function getMe(req, res, next) {
   } 
 }
 
+/**
+ * Update current authenticated user profile
+ * PUT /api/auth/profile
+ */
+async function updateProfile(req, res, next) {
+  try {
+    const userId = req.user.id;
+    const { name, email, phone, gender } = req.body;
+
+    if (!name || !name.trim() || !email || !email.trim() || !phone || !phone.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name, email, and phone number are required.'
+      });
+    }
+
+    const nameTrimmed = name.trim();
+    if (nameTrimmed.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name must be 100 characters or fewer.'
+      });
+    }
+
+    const emailTrimmed = email.trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailTrimmed) || emailTrimmed.length > 191) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address.'
+      });
+    }
+
+    const phoneTrimmed = phone.trim();
+    if (phoneTrimmed.length < 7 || phoneTrimmed.length > 20) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid phone number.'
+      });
+    }
+
+    const validGenders = ['male', 'female', 'other'];
+    let userGender = null;
+    if (gender !== undefined && gender !== null && gender !== '') {
+      if (!validGenders.includes(gender)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Gender must be male, female, or other.'
+        });
+      }
+      userGender = gender;
+    }
+
+    if (emailTrimmed !== req.user.email.toLowerCase()) {
+      const existingUser = await UserModel.findByEmail(emailTrimmed);
+      if (existingUser && existingUser.id !== userId) {
+        return res.status(409).json({
+          success: false,
+          message: 'Another account with this email address already exists.'
+        });
+      }
+    }
+
+    const updatedUser = await UserModel.updateProfile(userId, {
+      name: nameTrimmed,
+      email: emailTrimmed,
+      phone: phoneTrimmed,
+      gender: userGender
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully.',
+      user: updatedUser
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Change password for current authenticated user
+ * PUT /api/auth/password
+ */
+async function changePassword(req, res, next) {
+  try {
+    const userId = req.user.id;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Current password and new password are required.'
+      });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 6 characters long.'
+      });
+    }
+
+    const user = await UserModel.findByIdWithPassword(userId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User account not found.'
+      });
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: 'Current password is incorrect.'
+      });
+    }
+
+    const password_hash = await bcrypt.hash(newPassword, 10);
+    await UserModel.updatePassword(userId, password_hash);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password updated successfully.'
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   register,
   login,
   refresh,
   logout,
-  getMe
+  getMe,
+  updateProfile,
+  changePassword
 };

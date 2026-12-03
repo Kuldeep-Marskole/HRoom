@@ -20,7 +20,8 @@ import {
   Search,
   ExternalLink,
   ShieldCheck,
-  BedDouble
+  BedDouble,
+  User
 } from 'lucide-react';
 
 export default function MyBookings() {
@@ -361,7 +362,10 @@ export default function MyBookings() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <Link to="/profile" className="btn btn-outline btn-sm">
+              <User size={15} /> Edit Profile
+            </Link>
             <button
               onClick={fetchBookings}
               className="btn btn-outline btn-sm"

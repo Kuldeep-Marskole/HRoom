@@ -15,6 +15,7 @@ import {
   MapPin, 
   IndianRupee, 
   Users, 
+  User,
   Loader2, 
   AlertCircle,
   RefreshCw,
@@ -202,7 +203,11 @@ export default function OwnerDashboard() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <Link to="/profile" className="btn btn-outline btn-sm">
+            <User size={15} />
+            Edit Profile
+          </Link>
           <button 
             onClick={() => { fetchRooms(); fetchReservations(); }} 
             className="btn btn-outline btn-sm" 

@@ -90,6 +90,19 @@ export function AuthProvider({ children }) {
     return res;
   };
 
+  const updateProfile = async (profileData) => {
+    const res = await authService.updateProfile(profileData);
+    if (res.success && res.user) {
+      setUser(res.user);
+      localStorage.setItem('staynight_user', JSON.stringify(res.user));
+    }
+    return res;
+  };
+
+  const changePassword = async (passwordData) => {
+    return authService.changePassword(passwordData);
+  };
+
   const logout = async () => {
     const refreshToken = localStorage.getItem('staynight_refresh_token');
     if (refreshToken) {
@@ -117,6 +130,8 @@ export function AuthProvider({ children }) {
     loading,
     login,
     register,
+    updateProfile,
+    changePassword,
     logout
   };
 

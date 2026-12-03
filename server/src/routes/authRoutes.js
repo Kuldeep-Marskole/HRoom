@@ -13,7 +13,9 @@ router.post('/refresh', authController.refresh);
 // Logout route (revokes refresh token)
 router.post('/logout', authController.logout);
 
-// Protected session route
+// Protected session & profile routes
 router.get('/me', verifyToken, authController.getMe);
+router.put('/profile', verifyToken, authController.updateProfile);
+router.put('/password', verifyToken, authController.changePassword);
 
 module.exports = router;

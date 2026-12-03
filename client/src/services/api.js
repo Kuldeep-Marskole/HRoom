@@ -160,6 +160,16 @@ export const authService = {
   async getMe() {
     const response = await api.get('/auth/me');
     return response.data;
+  },
+
+  async updateProfile(profileData) {
+    const response = await api.put('/auth/profile', profileData);
+    return response.data;
+  },
+
+  async changePassword(passwordData) {
+    const response = await api.put('/auth/password', passwordData);
+    return response.data;
   }
 };
 

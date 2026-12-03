@@ -15,6 +15,7 @@ export default function Navbar() {
 
   const isExploreActive = location.pathname === '/rooms';
   const isBookingsActive = location.pathname === '/my-bookings';
+  const isProfileActive = location.pathname === '/profile';
 
   return (
     <header className="navbar">
@@ -58,9 +59,19 @@ export default function Navbar() {
                     <PlusCircle size={15} />
                     <span>List Room</span>
                   </Link>
-                  <span className="badge badge-accent" style={{ fontSize: '0.75rem' }}>
-                    Owner: {user?.name?.split(' ')[0]}
-                  </span>
+                  <Link
+                    to="/profile"
+                    className="badge badge-accent"
+                    title="View & Edit Profile"
+                    style={{
+                      fontSize: '0.75rem',
+                      border: isProfileActive ? '1.5px solid #b45309' : '1.5px solid transparent',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <User size={12} />
+                    <span>Owner: {user?.name?.split(' ')[0]}</span>
+                  </Link>
                 </>
               ) : (
                 <>
@@ -76,10 +87,19 @@ export default function Navbar() {
                     <CalendarCheck size={15} color={isBookingsActive ? '#2563eb' : '#475569'} />
                     <span>My Bookings</span>
                   </Link>
-                  <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
+                  <Link
+                    to="/profile"
+                    className="badge badge-primary"
+                    title="View & Edit Profile"
+                    style={{
+                      fontSize: '0.75rem',
+                      border: isProfileActive ? '1.5px solid #2563eb' : '1.5px solid transparent',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
                     <User size={12} />
-                    Student: {user?.name?.split(' ')[0]}
-                  </span>
+                    <span>Student: {user?.name?.split(' ')[0]}</span>
+                  </Link>
                 </>
               )}
 
