@@ -1,6 +1,7 @@
 const RoomModel = require('../models/roomModel');
 const { processUploadedImages } = require('../middleware/upload');
 const { getTodayDateString } = require('../utils/dateUtils');
+const { syncPlacesForRoomLocation } = require('../services/nearbyPlacesService');
 
 // City coordinate defaults for Indian hubs
 const CITY_COORDINATES = {
@@ -190,7 +191,10 @@ const roomController = {
       // 5. Save room images
       await RoomModel.addRoomImages(roomId, imageUrls);
 
-      // 6. Return created room
+      // 6. Warm nearby places cache/DB in background for the new room location
+      void syncPlacesForRoomLocation({ lat, lng, city: city.trim() });
+
+      // 7. Return created room
       const createdRoom = await RoomModel.findById(roomId);
 
       return res.status(201).json({
@@ -309,8 +313,18 @@ const roomController = {
       if (state !== undefined) updateData.state = typeof state === 'string' && state.trim() ? state.trim() : null;
       if (pincode !== undefined) updateData.pincode = typeof pincode === 'string' && pincode.trim() ? pincode.trim() : null;
       if (landmark !== undefined) updateData.landmark = typeof landmark === 'string' && landmark.trim() ? landmark.trim() : null;
-      if (latitude !== undefined) updateData.latitude = parseFloat(latitude);
-      if (longitude !== undefined) updateData.longitude = parseFloat(longitude);
+      if (latitude !== undefined && latitude !== '') {
+        const parsedLat = parseFloat(latitude);
+        if (!Number.isNaN(parsedLat) && parsedLat >= -90 && parsedLat <= 90) {
+          updateData.latitude = parsedLat;
+        }
+      }
+      if (longitude !== undefined && longitude !== '') {
+        const parsedLng = parseFloat(longitude);
+        if (!Number.isNaN(parsedLng) && parsedLng >= -180 && parsedLng <= 180) {
+          updateData.longitude = parsedLng;
+        }
+      }
       if (is_available !== undefined) updateData.is_available = Boolean(is_available);
       if (gender_allowed !== undefined && ['male', 'female', 'any'].includes(gender_allowed)) {
         updateData.gender_allowed = gender_allowed;
@@ -328,6 +342,20 @@ const roomController = {
       }
 
       const updated = await RoomModel.findById(roomId);
+
+      // Re-sync nearby places if room coordinates or city were updated
+      const locationChanged =
+        (updateData.latitude !== undefined && !Number.isNaN(updateData.latitude) && Math.abs(updateData.latitude - parseFloat(room.latitude)) > 0.0001) ||
+        (updateData.longitude !== undefined && !Number.isNaN(updateData.longitude) && Math.abs(updateData.longitude - parseFloat(room.longitude)) > 0.0001) ||
+        (updateData.city !== undefined && updateData.city !== room.city);
+
+      if (locationChanged && updated) {
+        void syncPlacesForRoomLocation({
+          lat: updated.latitude,
+          lng: updated.longitude,
+          city: updated.city
+        });
+      }
 
       return res.status(200).json({
         success: true,

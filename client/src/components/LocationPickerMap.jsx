@@ -1,23 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapPin, Move } from 'lucide-react';
+import { getPlaceTypeMeta } from '../constants/placeTypes';
 
 const DEFAULT_LAT = 22.5937;
 const DEFAULT_LNG = 78.9629;
 const DEFAULT_UNSET_ZOOM = 5;
 
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 /**
  * Interactive Leaflet Map with a draggable pin for owner room location selection.
+ * Also displays dynamically discovered nearby places around the pin.
  */
 export default function LocationPickerMap({
   latitude,
   longitude,
   targetZoom = null,
   zoomKey = 0,
+  nearbyPlaces = [],
   onPinMove
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const placesLayerRef = useRef(null);
   const onPinMoveRef = useRef(onPinMove);
   const [leafletMissing, setLeafletMissing] = useState(false);
 
@@ -60,6 +72,8 @@ export default function LocationPickerMap({
       attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(map);
 
+    placesLayerRef.current = L.layerGroup().addTo(map);
+
     const pinIcon = L.divIcon({
       className: 'owner-location-pin',
       html: `
@@ -78,6 +92,7 @@ export default function LocationPickerMap({
     const marker = L.marker([validLat, validLng], {
       draggable: true,
       autoPan: true,
+      zIndexOffset: 500,
       icon: pinIcon
     }).addTo(map);
     markerRef.current = marker;
@@ -106,6 +121,7 @@ export default function LocationPickerMap({
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
+      placesLayerRef.current = null;
     };
     // Intentionally initialize once per mount; coordinate updates are synced below
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -130,6 +146,58 @@ export default function LocationPickerMap({
       map.setView([validLat, validLng], targetZoom, { animate: true });
     }
   }, [validLat, validLng, targetZoom, zoomKey]);
+
+  // Render dynamically discovered nearby places around the pinned room location
+  useEffect(() => {
+    const L = window.L;
+    const placesLayer = placesLayerRef.current;
+    if (!L || !placesLayer) return;
+
+    placesLayer.clearLayers();
+
+    nearbyPlaces.forEach((place) => {
+      const pLat = parseFloat(place.latitude);
+      const pLng = parseFloat(place.longitude);
+      if (Number.isNaN(pLat) || Number.isNaN(pLng)) return;
+
+      const meta = getPlaceTypeMeta(place.type);
+      const placeIcon = L.divIcon({
+        className: 'picker-nearby-place-pin',
+        html: `
+          <div style="
+            background: ${meta.pinColor};
+            color: white;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 6px rgba(15,23,42,0.3);
+            border: 2px solid white;
+            font-size: 11px;
+          ">
+            ${meta.emoji}
+          </div>
+        `,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        popupAnchor: [0, -14]
+      });
+
+      L.marker([pLat, pLng], { icon: placeIcon, zIndexOffset: -50 })
+        .addTo(placesLayer)
+        .bindPopup(`
+          <div style="font-family: inherit; font-size: 12px; min-width: 140px;">
+            <span style="background: ${meta.pinColor}; color: white; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 700;">
+              ${escapeHtml(meta.label)}
+            </span>
+            <p style="font-weight: 700; color: #0f172a; margin: 4px 0 2px;">${escapeHtml(place.name)}</p>
+            <div style="color: #475569; font-size: 11px;">${escapeHtml(place.distance_km)} km away</div>
+          </div>
+        `);
+    });
+  }, [nearbyPlaces]);
 
   if (leafletMissing) {
     return (

@@ -226,18 +226,26 @@ export const roomService = {
  * Places & Distance Engine Service (Phase 4)
  */
 export const placeService = {
-  async getAllPlaces(params = {}) {
-    const response = await api.get('/places', { params });
+  async getAllPlaces(params = {}, config = {}) {
+    const response = await api.get('/places', { params, signal: config.signal });
     return response.data;
   },
 
-  async getNearbyPlaces(params = {}) {
-    const response = await api.get('/places/nearby', { params });
+  async getNearbyPlaces(params = {}, config = {}) {
+    const response = await api.get('/places/nearby', {
+      params,
+      signal: config.signal,
+      timeout: 25000
+    });
     return response.data;
   },
 
-  async getRoomNearbyPlaces(roomId) {
-    const response = await api.get(`/rooms/${roomId}/nearby-places`);
+  async getRoomNearbyPlaces(roomId, params = {}, config = {}) {
+    const response = await api.get(`/rooms/${roomId}/nearby-places`, {
+      params,
+      signal: config.signal,
+      timeout: 25000
+    });
     return response.data;
   }
 };

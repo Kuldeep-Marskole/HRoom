@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { roomService } from '../services/api';
 import { searchAddresses, searchCities, reverseGeocode } from '../services/geocoding';
 import LocationPickerMap from '../components/LocationPickerMap';
+import NearbyPlacesPreview from '../components/NearbyPlacesPreview';
 import AmenitySelector from '../components/AmenitySelector';
 import {
   Building2,
@@ -56,6 +57,7 @@ export default function AddRoom() {
   // Location picker, autocomplete, reverse-geocode, and geolocation state
   const [showMap, setShowMap] = useState(true);
   const [mapZoomState, setMapZoomState] = useState({ zoom: 5, key: 0 });
+  const [previewNearbyPlaces, setPreviewNearbyPlaces] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
@@ -1267,6 +1269,7 @@ export default function AddRoom() {
                   longitude={formData.longitude}
                   targetZoom={mapZoomState.zoom}
                   zoomKey={mapZoomState.key}
+                  nearbyPlaces={previewNearbyPlaces}
                   onPinMove={handlePinMove}
                 />
               </div>
@@ -1383,6 +1386,14 @@ export default function AddRoom() {
                 />
               </div>
             </div>
+
+            {/* Dynamic Live Preview of Places Near Pinned Location */}
+            <NearbyPlacesPreview
+              latitude={formData.latitude}
+              longitude={formData.longitude}
+              city={formData.city}
+              onPlacesLoaded={setPreviewNearbyPlaces}
+            />
           </div>
 
           {/* Room Photos Section */}

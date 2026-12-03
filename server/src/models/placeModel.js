@@ -1,11 +1,13 @@
 const { pool } = require('../config/db');
 
+const VALID_PLACE_TYPES = ['exam_center', 'college', 'railway', 'airport', 'attraction'];
+
 /**
- * Haversine formula in pure JavaScript for fallback distance calculation
- * @param {number} lat1 
- * @param {number} lon1 
- * @param {number} lat2 
- * @param {number} lon2 
+ * Haversine formula in pure JavaScript for distance calculation
+ * @param {number} lat1
+ * @param {number} lon1
+ * @param {number} lat2
+ * @param {number} lon2
  * @returns {number} distance in kilometers
  */
 function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
@@ -24,7 +26,7 @@ function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
 
 /**
  * Estimate travel times based on distance in km
- * @param {number} distanceKm 
+ * @param {number} distanceKm
  */
 function estimateTravelTimes(distanceKm) {
   // Walking speed: ~4.5 km/h
@@ -37,6 +39,19 @@ function estimateTravelTimes(distanceKm) {
     driveTime: driveMinutes > 60 ? `${Math.floor(driveMinutes / 60)} hr ${driveMinutes % 60} min drive` : `${driveMinutes} min auto / cab`,
     walkMinutes,
     driveMinutes
+  };
+}
+
+/**
+ * Group nearby places by category for clean UI rendering
+ */
+function categorizePlaces(places = []) {
+  return {
+    exam_centers: places.filter((p) => p.type === 'exam_center'),
+    colleges: places.filter((p) => p.type === 'college'),
+    railway: places.filter((p) => p.type === 'railway'),
+    airports: places.filter((p) => p.type === 'airport'),
+    attractions: places.filter((p) => p.type === 'attraction')
   };
 }
 
@@ -53,7 +68,7 @@ const PlaceModel = {
       params.push(`%${city.trim()}%`);
     }
 
-    if (type && type.toLowerCase() !== 'all') {
+    if (type && type.toLowerCase() !== 'all' && VALID_PLACE_TYPES.includes(type.trim())) {
       query += ' AND type = ?';
       params.push(type.trim());
     }
@@ -66,13 +81,20 @@ const PlaceModel = {
   /**
    * Find places near a given latitude/longitude ordered by distance
    */
-  async findNearby(lat, lng, maxDistanceKm = 50, limit = 10) {
+  async findNearby(lat, lng, maxDistanceKm = 50, limit = 10, type = null) {
     const latNum = parseFloat(lat);
     const lngNum = parseFloat(lng);
+    const radiusNum = Math.max(1, Math.min(200, parseFloat(maxDistanceKm) || 50));
+    const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
 
     if (isNaN(latNum) || isNaN(lngNum)) {
       return [];
     }
+
+    const filterByType =
+      type && type !== 'all' && VALID_PLACE_TYPES.includes(String(type).trim())
+        ? String(type).trim()
+        : null;
 
     // MySQL Haversine query clamped to prevent floating-point acos domain errors
     const query = `
@@ -92,13 +114,18 @@ const PlaceModel = {
           ), 1
         ) AS distance_km
       FROM places
+      ${filterByType ? 'WHERE type = ?' : ''}
       HAVING distance_km <= ?
       ORDER BY distance_km ASC
       LIMIT ?
     `;
 
-    const [rows] = await pool.query(query, [latNum, lngNum, latNum, maxDistanceKm, limit]);
-    
+    const queryParams = filterByType
+      ? [latNum, lngNum, latNum, filterByType, radiusNum, limitNum]
+      : [latNum, lngNum, latNum, radiusNum, limitNum];
+
+    const [rows] = await pool.query(query, queryParams);
+
     return rows.map((p) => {
       const dist = parseFloat(p.distance_km);
       return {
@@ -110,9 +137,57 @@ const PlaceModel = {
   },
 
   /**
+   * Persist newly discovered places into the `places` table without duplicating existing entries
+   * @param {Array<{name: string, type: string, city: string, latitude: number, longitude: number}>} places
+   * @returns {Promise<number>} count of newly inserted places
+   */
+  async upsertDiscoveredPlaces(places = []) {
+    if (!Array.isArray(places) || places.length === 0) return 0;
+
+    let inserted = 0;
+    for (const raw of places) {
+      const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 255) : '';
+      const type = VALID_PLACE_TYPES.includes(raw.type) ? raw.type : null;
+      const city = (typeof raw.city === 'string' && raw.city.trim() ? raw.city.trim() : 'Local').slice(0, 100);
+      const lat = parseFloat(raw.latitude);
+      const lng = parseFloat(raw.longitude);
+
+      if (!name || !type || isNaN(lat) || isNaN(lng)) continue;
+
+      // Deduplicate against places with same name or same type very close by (~200m)
+      const [existing] = await pool.query(
+        `SELECT id FROM places
+         WHERE (LOWER(name) = LOWER(?) AND ABS(latitude - ?) < 0.005 AND ABS(longitude - ?) < 0.005)
+            OR (type = ? AND ABS(latitude - ?) < 0.0012 AND ABS(longitude - ?) < 0.0012)
+         LIMIT 1`,
+        [name, lat, lng, type, lat, lng]
+      );
+
+      if (existing.length === 0) {
+        await pool.query(
+          'INSERT INTO places (name, type, city, latitude, longitude) VALUES (?, ?, ?, ?, ?)',
+          [name, type, city, lat, lng]
+        );
+        inserted += 1;
+      }
+    }
+
+    return inserted;
+  },
+
+  /**
    * Find all places near a specific room by its room ID
    */
-  async findPlacesForRoom(roomId, limit = 8) {
+  async findPlacesForRoom(roomId, optionsOrLimit = {}) {
+    const options =
+      typeof optionsOrLimit === 'number'
+        ? { limit: optionsOrLimit }
+        : optionsOrLimit || {};
+
+    const radius = Math.max(1, Math.min(100, parseFloat(options.radius) || 40));
+    const limit = Math.max(1, Math.min(50, parseInt(options.limit, 10) || 12));
+    const type = options.type || 'all';
+
     const [rooms] = await pool.query('SELECT id, city, latitude, longitude FROM rooms WHERE id = ?', [roomId]);
     if (rooms.length === 0) return null;
 
@@ -120,23 +195,26 @@ const PlaceModel = {
     const lat = parseFloat(room.latitude);
     const lng = parseFloat(room.longitude);
 
-    // Query places in same city or within 40km radius
-    const nearby = await this.findNearby(lat, lng, 40, limit);
+    // Fetch all types within radius so category counts remain accurate
+    const allNearby = await this.findNearby(lat, lng, radius, 50, null);
+    const categorized = categorizePlaces(allNearby);
 
-    // Group by place type for clean display (exam centers, colleges, stations, airports, attractions)
-    const categorized = {
-      exam_centers: nearby.filter((p) => p.type === 'exam_center'),
-      colleges: nearby.filter((p) => p.type === 'college'),
-      railway: nearby.filter((p) => p.type === 'railway'),
-      airports: nearby.filter((p) => p.type === 'airport'),
-      attractions: nearby.filter((p) => p.type === 'attraction')
-    };
+    const filtered =
+      type && type !== 'all' && VALID_PLACE_TYPES.includes(type)
+        ? allNearby.filter((p) => p.type === type)
+        : allNearby;
+
+    const places = filtered.slice(0, limit);
 
     return {
       room_id: room.id,
       room_city: room.city,
-      total_nearby: nearby.length,
-      places: nearby,
+      latitude: lat,
+      longitude: lng,
+      radius_km: radius,
+      total_nearby: filtered.length,
+      total_all_types: allNearby.length,
+      places,
       categorized
     };
   }
@@ -144,6 +222,8 @@ const PlaceModel = {
 
 module.exports = {
   PlaceModel,
+  VALID_PLACE_TYPES,
   calculateHaversineDistance,
-  estimateTravelTimes
+  estimateTravelTimes,
+  categorizePlaces
 };

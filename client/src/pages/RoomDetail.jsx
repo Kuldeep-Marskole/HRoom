@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { roomService, placeService } from '../services/api';
+import { searchNearbyPlacesFallback } from '../services/geocoding';
 import { useAuth } from '../context/AuthContext';
 import { getAmenityMeta } from '../constants/amenities';
+import { PLACE_FILTER_TABS, getPlaceTypeMeta } from '../constants/placeTypes';
 import { calculateStayDays } from '../utils/dateUtils';
 import RoomMap from '../components/RoomMap';
 import RoomAvailabilityCalendar from '../components/RoomAvailabilityCalendar';
@@ -35,6 +37,7 @@ import {
   Sparkles,
   MessageCircle,
   Navigation,
+  RefreshCw,
   School,
   Train,
   Building
@@ -49,6 +52,12 @@ export default function RoomDetail() {
   const [similarRooms, setSimilarRooms] = useState([]);
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [categorizedPlaces, setCategorizedPlaces] = useState(null);
+  const [nearbyRadius, setNearbyRadius] = useState(30);
+  const [placeTypeFilter, setPlaceTypeFilter] = useState('all');
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [nearbySyncInfo, setNearbySyncInfo] = useState(null);
+  const [selectedPlaceId, setSelectedPlaceId] = useState(null);
+  const [showAllNearby, setShowAllNearby] = useState(false);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [selectedDates, setSelectedDates] = useState({ checkIn: '', checkOut: '' });
   const [activeImage, setActiveImage] = useState(0);
@@ -56,6 +65,84 @@ export default function RoomDetail() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  const nearbyAbortRef = useRef(null);
+  const lastSyncRef = useRef(0);
+
+  const fetchNearbyPlaces = useCallback(
+    async ({ radius = nearbyRadius, refresh = false } = {}) => {
+      if (nearbyAbortRef.current) {
+        nearbyAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      nearbyAbortRef.current = controller;
+
+      setNearbyLoading(true);
+      try {
+        const placeRes = await placeService.getRoomNearbyPlaces(
+          id,
+          {
+            radius,
+            limit: 24,
+            ...(refresh ? { refresh: 'true' } : {})
+          },
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
+
+        let nextPlaces = placeRes.places || [];
+        let nextCategorized = placeRes.categorized || null;
+
+        const hasEduOrExam = nextPlaces.some(
+          (p) => p.type === 'college' || p.type === 'exam_center'
+        );
+        if (!hasEduOrExam && placeRes.latitude && placeRes.longitude) {
+          try {
+            const fallback = await searchNearbyPlacesFallback(
+              placeRes.latitude,
+              placeRes.longitude,
+              radius,
+              { signal: controller.signal }
+            );
+            if (!controller.signal.aborted && fallback.length > 0) {
+              const seenNames = new Set(nextPlaces.map((p) => p.name.toLowerCase()));
+              nextPlaces = [
+                ...nextPlaces,
+                ...fallback.filter((p) => !seenNames.has(p.name.toLowerCase()))
+              ].sort((a, b) => a.distance_km - b.distance_km);
+
+              nextCategorized = {
+                exam_centers: nextPlaces.filter((p) => p.type === 'exam_center'),
+                colleges: nextPlaces.filter((p) => p.type === 'college'),
+                railway: nextPlaces.filter((p) => p.type === 'railway'),
+                airports: nextPlaces.filter((p) => p.type === 'airport'),
+                attractions: nextPlaces.filter((p) => p.type === 'attraction')
+              };
+            }
+          } catch {
+            // Non-blocking fallback
+          }
+        }
+
+        if (controller.signal.aborted) return;
+
+        setNearbyPlaces(nextPlaces);
+        setCategorizedPlaces(nextCategorized);
+        setNearbySyncInfo(placeRes.sync_info || null);
+        lastSyncRef.current = Date.now();
+      } catch (err) {
+        if (err.name === 'CanceledError' || err.name === 'AbortError' || controller.signal.aborted) {
+          return;
+        }
+        // Non-blocking
+      } finally {
+        if (!controller.signal.aborted) {
+          setNearbyLoading(false);
+        }
+      }
+    },
+    [id, nearbyRadius]
+  );
 
   const fetchRoomAndData = async () => {
     setLoading(true);
@@ -65,14 +152,8 @@ export default function RoomDetail() {
       setRoom(res.room);
       setActiveImage(0);
 
-      // Fetch nearby places with distance calculations (Phase 4)
-      try {
-        const placeRes = await placeService.getRoomNearbyPlaces(id);
-        setNearbyPlaces(placeRes.places || []);
-        setCategorizedPlaces(placeRes.categorized || null);
-      } catch {
-        // Non-blocking
-      }
+      // Fetch nearby places with dynamic discovery & distance calculations
+      await fetchNearbyPlaces({ radius: nearbyRadius, refresh: false });
 
       // Fetch similar rooms in the same city
       try {
@@ -90,6 +171,9 @@ export default function RoomDetail() {
 
   useEffect(() => {
     setSelectedDates({ checkIn: '', checkOut: '' });
+    setPlaceTypeFilter('all');
+    setSelectedPlaceId(null);
+    setShowAllNearby(false);
     window.scrollTo(0, 0);
   }, [id]);
 
@@ -97,7 +181,40 @@ export default function RoomDetail() {
     if (!authLoading) {
       fetchRoomAndData();
     }
+    return () => {
+      if (nearbyAbortRef.current) nearbyAbortRef.current.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user?.id, authLoading]);
+
+  // Dynamically refresh room location & nearby places when returning to tab if stale (>30s)
+  useEffect(() => {
+    const handleFocusRefresh = async () => {
+      if (!room || Date.now() - lastSyncRef.current < 30000) return;
+      try {
+        const res = await roomService.getRoomById(id);
+        if (res?.room) {
+          const moved =
+            Math.abs(parseFloat(res.room.latitude) - parseFloat(room.latitude)) > 0.0001 ||
+            Math.abs(parseFloat(res.room.longitude) - parseFloat(room.longitude)) > 0.0001;
+          setRoom(res.room);
+          if (moved) {
+            fetchNearbyPlaces({ radius: nearbyRadius, refresh: true });
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+    };
+
+    window.addEventListener('focus', handleFocusRefresh);
+    return () => window.removeEventListener('focus', handleFocusRefresh);
+  }, [id, room, nearbyRadius, fetchNearbyPlaces]);
+
+  const displayedNearbyPlaces = useMemo(() => {
+    if (placeTypeFilter === 'all') return nearbyPlaces;
+    return nearbyPlaces.filter((p) => p.type === placeTypeFilter);
+  }, [nearbyPlaces, placeTypeFilter]);
 
   // Keyboard navigation for lightbox
   useEffect(() => {
@@ -402,96 +519,225 @@ export default function RoomDetail() {
               </ul>
             </div>
 
-            {/* Phase 4: Nearby Exam Hubs & Distance Calculations */}
-            {nearbyPlaces.length > 0 && (
-              <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            {/* Phase 4: Dynamic Nearby Exam Hubs & Distance Calculations */}
+            <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem', margin: 0 }}>
                     <Navigation size={18} color="#2563eb" />
                     Nearby Exam Centers &amp; Transit Hubs
                   </h3>
-                  <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
-                    Haversine Distance Engine
-                  </span>
+                  {nearbySyncInfo?.source === 'live_osm' && (
+                    <span className="badge" style={{ backgroundColor: '#ecfdf5', color: '#047857', fontSize: '0.7rem' }}>
+                      Live Map Sync
+                    </span>
+                  )}
                 </div>
 
-                <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-                  Calculated straight-line &amp; commute travel times from this hostel:
-                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <select
+                    aria-label="Search radius"
+                    value={nearbyRadius}
+                    onChange={(e) => {
+                      const nextRadius = Number(e.target.value);
+                      setNearbyRadius(nextRadius);
+                      setShowAllNearby(false);
+                      fetchNearbyPlaces({ radius: nextRadius, refresh: false });
+                    }}
+                    disabled={nearbyLoading}
+                    style={{
+                      padding: '0.32rem 0.6rem',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      color: '#334155',
+                      backgroundColor: '#f8fafc'
+                    }}
+                  >
+                    <option value={5}>Within 5 km</option>
+                    <option value={15}>Within 15 km</option>
+                    <option value={30}>Within 30 km</option>
+                    <option value={50}>Within 50 km</option>
+                  </select>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '0.75rem' }}>
-                  {nearbyPlaces.slice(0, 6).map((place) => {
-                    let typeBadge = 'Landmark';
-                    let badgeBg = '#f1f5f9';
-                    let badgeColor = '#475569';
-
-                    if (place.type === 'exam_center') {
-                      typeBadge = 'Exam Center';
-                      badgeBg = '#fee2e2';
-                      badgeColor = '#b91c1c';
-                    } else if (place.type === 'college') {
-                      typeBadge = 'College';
-                      badgeBg = '#f3e8ff';
-                      badgeColor = '#7e22ce';
-                    } else if (place.type === 'railway') {
-                      typeBadge = 'Railway Station';
-                      badgeBg = '#fef3c7';
-                      badgeColor = '#b45309';
-                    }
-
-                    return (
-                      <div
-                        key={place.id}
-                        style={{
-                          backgroundColor: '#f8fafc',
-                          border: '1px solid #e2e8f0',
-                          borderRadius: '8px',
-                          padding: '0.85rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'space-between'
-                        }}
-                      >
-                        <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                            <span
-                              style={{
-                                backgroundColor: badgeBg,
-                                color: badgeColor,
-                                padding: '2px 6px',
-                                borderRadius: '4px',
-                                fontSize: '0.7rem',
-                                fontWeight: 700
-                              }}
-                            >
-                              {typeBadge}
-                            </span>
-                            <span style={{ fontWeight: 800, color: '#2563eb', fontSize: '0.9rem' }}>
-                              {place.distance_km} km
-                            </span>
-                          </div>
-                          <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', margin: '0 0 0.25rem' }}>
-                            {place.name}
-                          </h4>
-                        </div>
-
-                        {place.travel_estimates && (
-                          <div style={{ display: 'flex', gap: '0.75rem', fontSize: '0.75rem', color: '#64748b', marginTop: '0.5rem', paddingTop: '0.4rem', borderTop: '1px dashed #e2e8f0' }}>
-                            <span>🚶 {place.travel_estimates.walkTime}</span>
-                            <span>&bull;</span>
-                            <span>🛺 {place.travel_estimates.driveTime}</span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  <button
+                    type="button"
+                    onClick={() => fetchNearbyPlaces({ radius: nearbyRadius, refresh: true })}
+                    disabled={nearbyLoading}
+                    className="btn btn-outline btn-sm"
+                    style={{ fontSize: '0.78rem', gap: '0.3rem' }}
+                    title="Refresh nearby places from live map data"
+                  >
+                    {nearbyLoading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                    {nearbyLoading ? 'Updating...' : 'Refresh'}
+                  </button>
                 </div>
               </div>
-            )}
+
+              <p style={{ color: '#64748b', fontSize: '0.84rem', marginBottom: '0.9rem' }}>
+                Calculated straight-line &amp; commute travel times from this hostel
+                {nearbySyncInfo?.updated_at && (
+                  <span style={{ color: '#94a3b8' }}>
+                    {' '}&bull; Updated {new Date(nearbySyncInfo.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                )}
+              </p>
+
+              {/* Category Filter Pills */}
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                {PLACE_FILTER_TABS.map((tab) => {
+                  const count =
+                    tab.id === 'all'
+                      ? nearbyPlaces.length
+                      : categorizedPlaces?.[tab.categoryKey]?.length ??
+                        nearbyPlaces.filter((p) => p.type === tab.id).length;
+                  const isActive = placeTypeFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setPlaceTypeFilter(tab.id);
+                        setShowAllNearby(false);
+                      }}
+                      className={`btn btn-sm ${isActive ? 'btn-primary' : 'btn-outline'}`}
+                      style={{ fontSize: '0.75rem', padding: '0.28rem 0.65rem', gap: '0.35rem' }}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        style={{
+                          backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : '#f1f5f9',
+                          color: isActive ? '#ffffff' : '#475569',
+                          padding: '0 6px',
+                          borderRadius: '10px',
+                          fontSize: '0.68rem',
+                          fontWeight: 700
+                        }}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {nearbyLoading && nearbyPlaces.length === 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#64748b', fontSize: '0.86rem', padding: '1rem 0' }}>
+                  <Loader2 size={16} className="animate-spin" color="#2563eb" />
+                  <span>Discovering nearby exam centers, colleges &amp; transit hubs...</span>
+                </div>
+              ) : displayedNearbyPlaces.length === 0 ? (
+                <div style={{ backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: '8px', padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                  <span style={{ color: '#64748b', fontSize: '0.84rem' }}>
+                    No {placeTypeFilter === 'all' ? 'places' : PLACE_FILTER_TABS.find((t) => t.id === placeTypeFilter)?.label.toLowerCase()} found within {nearbyRadius} km.
+                  </span>
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    {placeTypeFilter !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setPlaceTypeFilter('all')}
+                        className="btn btn-outline btn-sm"
+                        style={{ fontSize: '0.75rem', backgroundColor: '#ffffff' }}
+                      >
+                        Show All Types
+                      </button>
+                    )}
+                    {nearbyRadius < 50 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNearbyRadius(50);
+                          fetchNearbyPlaces({ radius: 50, refresh: false });
+                        }}
+                        className="btn btn-primary btn-sm"
+                        style={{ fontSize: '0.75rem' }}
+                      >
+                        Expand to 50 km
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem' }}>
+                    {(showAllNearby ? displayedNearbyPlaces : displayedNearbyPlaces.slice(0, 9)).map((place) => {
+                      const meta = getPlaceTypeMeta(place.type);
+                      const isSelected = String(selectedPlaceId) === String(place.id);
+                      return (
+                        <button
+                          key={place.id || `${place.name}-${place.latitude}`}
+                          type="button"
+                          onClick={() => setSelectedPlaceId(place.id)}
+                          style={{
+                            textAlign: 'left',
+                            backgroundColor: isSelected ? '#eff6ff' : '#f8fafc',
+                            border: isSelected ? '1px solid #3b82f6' : '1px solid #e2e8f0',
+                            borderRadius: '8px',
+                            padding: '0.85rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            cursor: 'pointer',
+                            transition: 'border-color 0.15s ease, background-color 0.15s ease'
+                          }}
+                        >
+                          <div style={{ width: '100%' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                              <span
+                                style={{
+                                  backgroundColor: meta.badgeBg,
+                                  color: meta.badgeColor,
+                                  padding: '2px 6px',
+                                  borderRadius: '4px',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700
+                                }}
+                              >
+                                {meta.label}
+                              </span>
+                              <span style={{ fontWeight: 800, color: '#2563eb', fontSize: '0.9rem' }}>
+                                {place.distance_km} km
+                              </span>
+                            </div>
+                            <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', margin: '0 0 0.25rem' }}>
+                              {place.name}
+                            </h4>
+                          </div>
+
+                          {place.travel_estimates && (
+                            <div style={{ width: '100%', display: 'flex', gap: '0.75rem', fontSize: '0.75rem', color: '#64748b', marginTop: '0.5rem', paddingTop: '0.4rem', borderTop: '1px dashed #e2e8f0' }}>
+                              <span>🚶 {place.travel_estimates.walkTime}</span>
+                              <span>&bull;</span>
+                              <span>🛺 {place.travel_estimates.driveTime}</span>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {displayedNearbyPlaces.length > 9 && (
+                    <div style={{ marginTop: '0.9rem', textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowAllNearby((prev) => !prev)}
+                        className="btn btn-outline btn-sm"
+                        style={{ fontSize: '0.78rem' }}
+                      >
+                        {showAllNearby
+                          ? 'Show Top 9 Places'
+                          : `View All ${displayedNearbyPlaces.length} Nearby Places`}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
 
             {/* Interactive Leaflet Location Map */}
             <div style={{ marginBottom: '1.5rem' }}>
-              <RoomMap room={room} nearbyPlaces={nearbyPlaces} />
+              <RoomMap room={room} nearbyPlaces={displayedNearbyPlaces} selectedPlaceId={selectedPlaceId} />
             </div>
           </div>
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { roomService, bookingService } from '../services/api';
 import AmenitySelector from '../components/AmenitySelector';
+import EditRoomLocationModal from '../components/EditRoomLocationModal';
 import { getAmenityMeta } from '../constants/amenities';
 import { getTodayDateString, classifyBooking } from '../utils/dateUtils';
 import { 
@@ -52,6 +53,9 @@ export default function OwnerDashboard() {
   const [draftAmenities, setDraftAmenities] = useState([]);
   const [savingAmenities, setSavingAmenities] = useState(false);
   const [amenitiesError, setAmenitiesError] = useState(null);
+
+  // Edit location modal state
+  const [editingLocationRoom, setEditingLocationRoom] = useState(null);
 
   const fetchRooms = async () => {
     setLoading(true);
@@ -512,6 +516,16 @@ export default function OwnerDashboard() {
                         <div style={{ display: 'flex', gap: '0.35rem' }}>
                           <button
                             type="button"
+                            onClick={() => setEditingLocationRoom(room)}
+                            className="btn btn-outline btn-sm"
+                            style={{ fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                            title="Update Room Location & Nearby Places"
+                          >
+                            <MapPin size={13} color="#2563eb" />
+                            Location
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => openAmenitiesModal(room)}
                             className="btn btn-outline btn-sm"
                             style={{ fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
@@ -945,6 +959,20 @@ export default function OwnerDashboard() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ================= EDIT LOCATION MODAL ================= */}
+      {editingLocationRoom && (
+        <EditRoomLocationModal
+          room={editingLocationRoom}
+          onClose={() => setEditingLocationRoom(null)}
+          onSaved={(updatedRoom) => {
+            if (!updatedRoom) return;
+            setRooms((prev) =>
+              prev.map((r) => (r.id === updatedRoom.id ? { ...r, ...updatedRoom } : r))
+            );
+          }}
+        />
       )}
     </div>
   );
