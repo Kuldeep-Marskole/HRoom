@@ -158,7 +158,7 @@ const RoomModel = {
   /**
    * Find room by ID with attached owner details, images, and live booking availability
    */
-  async findById(id) {
+  async findById(id, currentUserId = null) {
     const todayStr = getTodayDateString();
     const [rooms] = await pool.query(
       `SELECT 
@@ -195,7 +195,7 @@ const RoomModel = {
     room.images = images.map((img) => img.image_url);
 
     const [upcomingBookings] = await pool.query(
-      `SELECT check_in, check_out, status
+      `SELECT check_in, check_out, status, customer_id
        FROM bookings
        WHERE room_id = ?
          AND (status = 'confirmed' OR (status = 'pending' AND check_in >= ?))
@@ -203,7 +203,10 @@ const RoomModel = {
        ORDER BY check_in ASC`,
       [id, todayStr, todayStr]
     );
-    room.upcoming_bookings = upcomingBookings;
+    room.upcoming_bookings = upcomingBookings.map(({ customer_id, ...booking }) => ({
+      ...booking,
+      is_current_user: Boolean(currentUserId && Number(customer_id) === Number(currentUserId))
+    }));
 
     return room;
   },

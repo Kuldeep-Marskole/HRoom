@@ -85,8 +85,36 @@ function requireRole(...roles) {
 const requireOwner = requireRole('owner');
 const requireCustomer = requireRole('customer');
 
+/**
+ * Optional Authentication Middleware
+ * Attaches req.user when a valid Bearer token is present, without blocking anonymous requests.
+ */
+async function optionalAuth(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      req.user = null;
+      return next();
+    }
+
+    const token = authHeader.split(' ')[1];
+    if (!token) {
+      req.user = null;
+      return next();
+    }
+
+    const decoded = jwt.verify(token, ACCESS_SECRET);
+    const user = await UserModel.findById(decoded.id);
+    req.user = user || null;
+  } catch {
+    req.user = null;
+  }
+  next();
+}
+
 module.exports = {
   verifyToken,
+  optionalAuth,
   requireRole,
   requireOwner,
   requireCustomer

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { bookingService } from '../services/api';
+import RoomAvailabilityCalendar from './RoomAvailabilityCalendar';
 import {
   MAX_STAY_DAYS,
   getTodayDateString,
@@ -25,12 +26,22 @@ import {
   BedDouble
 } from 'lucide-react';
 
-export default function BookingModal({ room, isOpen, onClose, onBookingConfirmed }) {
+export default function BookingModal({
+  room,
+  isOpen,
+  onClose,
+  onBookingConfirmed,
+  initialCheckIn = '',
+  initialCheckOut = ''
+}) {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const todayStr = getTodayDateString();
   const getInitialCheckIn = () => {
+    if (initialCheckIn && initialCheckIn >= todayStr) {
+      return initialCheckIn;
+    }
     const tomorrow = addDaysToDateString(todayStr, 1);
     if (room?.occupied_until && room.occupied_until > tomorrow) {
       return room.occupied_until;
@@ -38,8 +49,21 @@ export default function BookingModal({ room, isOpen, onClose, onBookingConfirmed
     return tomorrow;
   };
 
+  const getInitialCheckOut = (checkInDate) => {
+    if (
+      initialCheckIn &&
+      initialCheckOut &&
+      initialCheckIn === checkInDate &&
+      calculateStayDays(initialCheckIn, initialCheckOut) >= 1 &&
+      calculateStayDays(initialCheckIn, initialCheckOut) <= MAX_STAY_DAYS
+    ) {
+      return initialCheckOut;
+    }
+    return addDaysToDateString(checkInDate, 2);
+  };
+
   const [checkIn, setCheckIn] = useState(getInitialCheckIn);
-  const [checkOut, setCheckOut] = useState(() => addDaysToDateString(getInitialCheckIn(), 2));
+  const [checkOut, setCheckOut] = useState(() => getInitialCheckOut(getInitialCheckIn()));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [bookingConfirmed, setBookingConfirmed] = useState(null);
@@ -48,11 +72,11 @@ export default function BookingModal({ room, isOpen, onClose, onBookingConfirmed
     if (isOpen) {
       const initialIn = getInitialCheckIn();
       setCheckIn(initialIn);
-      setCheckOut(addDaysToDateString(initialIn, 2));
+      setCheckOut(getInitialCheckOut(initialIn));
       setError(null);
       setBookingConfirmed(null);
     }
-  }, [isOpen, room?.id]);
+  }, [isOpen, room?.id, initialCheckIn, initialCheckOut]);
 
   if (!isOpen) return null;
 
@@ -243,7 +267,7 @@ export default function BookingModal({ room, isOpen, onClose, onBookingConfirmed
         className="card"
         style={{
           width: '100%',
-          maxWidth: '520px',
+          maxWidth: '580px',
           maxHeight: '90vh',
           overflowY: 'auto',
           padding: '2rem',
@@ -501,36 +525,21 @@ export default function BookingModal({ room, isOpen, onClose, onBookingConfirmed
                   </div>
                 )}
 
-                {upcomingBookings.length > 0 && (
-                  <div
-                    style={{
-                      backgroundColor: '#fffbeb',
-                      border: '1px solid #fde68a',
-                      borderRadius: '8px',
-                      padding: '0.65rem 0.85rem',
-                      marginBottom: '1rem',
-                      fontSize: '0.76rem',
-                      color: '#92400e'
+                {/* Room Availability Calendar */}
+                <div style={{ marginBottom: '1rem' }}>
+                  <RoomAvailabilityCalendar
+                    room={room}
+                    selectedCheckIn={checkIn}
+                    selectedCheckOut={checkOut}
+                    onSelectRange={(newIn, newOut) => {
+                      setCheckIn(newIn);
+                      setCheckOut(newOut);
+                      setError(null);
                     }}
-                  >
-                    <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Already Reserved Dates:</strong>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                      {upcomingBookings.slice(0, 5).map((b, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            backgroundColor: '#fef3c7',
-                            padding: '2px 7px',
-                            borderRadius: '6px',
-                            fontWeight: 600
-                          }}
-                        >
-                          {String(b.check_in).slice(0, 10)} &rarr; {String(b.check_out).slice(0, 10)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                    compact
+                    showUserSummary={false}
+                  />
+                </div>
 
                 {/* Exam Hub Tip */}
                 <div

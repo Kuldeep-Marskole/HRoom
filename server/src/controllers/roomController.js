@@ -236,7 +236,7 @@ const roomController = {
         });
       }
 
-      const room = await RoomModel.findById(roomId);
+      const room = await RoomModel.findById(roomId, req.user?.id || null);
       if (!room) {
         return res.status(404).json({
           success: false,
@@ -262,7 +262,7 @@ const roomController = {
       const roomId = Number(req.params.id);
       const ownerId = req.user.id;
 
-      const room = await RoomModel.findById(roomId);
+      const room = await RoomModel.findById(roomId, req.user?.id || null);
       if (!room) {
         return res.status(404).json({
           success: false,
@@ -439,7 +439,7 @@ const roomController = {
   async getSimilarRooms(req, res, next) {
     try {
       const roomId = Number(req.params.id);
-      const room = await RoomModel.findById(roomId);
+      const room = await RoomModel.findById(roomId, req.user?.id || null);
 
       if (!room) {
         return res.status(404).json({

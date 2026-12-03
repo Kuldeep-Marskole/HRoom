@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { roomService, placeService } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { getAmenityMeta } from '../constants/amenities';
+import { calculateStayDays } from '../utils/dateUtils';
 import RoomMap from '../components/RoomMap';
+import RoomAvailabilityCalendar from '../components/RoomAvailabilityCalendar';
 import BookingModal from '../components/BookingModal';
 import { 
   MapPin, 
@@ -40,12 +43,14 @@ import {
 export default function RoomDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
 
   const [room, setRoom] = useState(null);
   const [similarRooms, setSimilarRooms] = useState([]);
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [categorizedPlaces, setCategorizedPlaces] = useState(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [selectedDates, setSelectedDates] = useState({ checkIn: '', checkOut: '' });
   const [activeImage, setActiveImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -84,9 +89,15 @@ export default function RoomDetail() {
   };
 
   useEffect(() => {
-    fetchRoomAndData();
+    setSelectedDates({ checkIn: '', checkOut: '' });
     window.scrollTo(0, 0);
   }, [id]);
+
+  useEffect(() => {
+    if (!authLoading) {
+      fetchRoomAndData();
+    }
+  }, [id, user?.id, authLoading]);
 
   // Keyboard navigation for lightbox
   useEffect(() => {
@@ -484,26 +495,26 @@ export default function RoomDetail() {
             </div>
           </div>
 
-          {/* Right Column (1 Column Wide): Pricing & Booking Box */}
+          {/* Right Column (1 Column Wide): Pricing, Availability Calendar & Booking Box */}
           <div>
-            <div className="card" style={{ padding: '1.75rem', position: 'sticky', top: '5.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.35rem', marginBottom: '1.25rem' }}>
-                <span style={{ fontSize: '2.25rem', fontWeight: 800, color: '#0f172a' }}>
+            <div className="utility-card" style={{ padding: '1.35rem', position: 'sticky', top: '5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.35rem', marginBottom: '1rem' }}>
+                <span style={{ fontSize: '2rem', fontWeight: 800, color: '#0f172a' }}>
                   ₹{room.price_per_night}
                 </span>
                 <span style={{ color: '#64748b', fontSize: '0.9rem' }}>/ night</span>
               </div>
 
-              <div style={{ borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', padding: '1rem 0', marginBottom: '1.25rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
+              <div style={{ borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', padding: '0.75rem 0', marginBottom: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', fontSize: '0.84rem' }}>
                   <span style={{ color: '#64748b' }}>Stay Duration</span>
                   <span style={{ fontWeight: 600 }}>1–15 Days Max Stay</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem', fontSize: '0.84rem' }}>
                   <span style={{ color: '#64748b' }}>Gender Allowed</span>
                   <span style={{ fontWeight: 600 }}>{room.gender_allowed.toUpperCase()}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem' }}>
                   <span style={{ color: '#64748b' }}>Host Verification</span>
                   <span style={{ color: '#10b981', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                     <ShieldCheck size={14} /> Verified Partner
@@ -512,13 +523,13 @@ export default function RoomDetail() {
               </div>
 
               {/* Host Contact Box */}
-              <div style={{ backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem', border: '1px solid #e2e8f0' }}>
-                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem' }}>
+              <div style={{ backgroundColor: '#f8fafc', padding: '0.85rem', borderRadius: '8px', marginBottom: '1rem', border: '1px solid #e2e8f0' }}>
+                <p style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', marginBottom: '0.3rem' }}>
                   HOST / MANAGER DETAILS
                 </p>
-                <p style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>{room.owner_name}</p>
+                <p style={{ fontWeight: 700, fontSize: '0.92rem', color: '#0f172a' }}>{room.owner_name}</p>
 
-                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
+                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.6rem' }}>
                   <a
                     href={`tel:${room.owner_phone}`}
                     className="btn btn-outline btn-sm"
@@ -540,19 +551,39 @@ export default function RoomDetail() {
                 </div>
               </div>
 
-              {/* Upcoming Reserved Dates Notice */}
-              {Array.isArray(room.upcoming_bookings) && room.upcoming_bookings.length > 0 && (
-                <div style={{ backgroundColor: '#fffbeb', padding: '0.8rem', borderRadius: '8px', marginBottom: '1rem', border: '1px solid #fde68a', fontSize: '0.78rem', color: '#92400e' }}>
-                  <strong style={{ display: 'block', marginBottom: '0.35rem' }}>Reserved Dates:</strong>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                    {room.upcoming_bookings.slice(0, 4).map((b, idx) => (
-                      <span key={idx} style={{ backgroundColor: '#fef3c7', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
-                        {String(b.check_in).slice(0, 10)} &rarr; {String(b.check_out).slice(0, 10)}
-                      </span>
-                    ))}
-                  </div>
+              {/* Compact Availability & Reservations Calendar */}
+              <div id="availability-calendar" style={{ marginBottom: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>
+                    Availability Calendar
+                  </span>
+                  {selectedDates.checkIn && selectedDates.checkOut && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDates({ checkIn: '', checkOut: '' })}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        color: '#64748b',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Clear dates
+                    </button>
+                  )}
                 </div>
-              )}
+
+                <RoomAvailabilityCalendar
+                  room={room}
+                  selectedCheckIn={selectedDates.checkIn}
+                  selectedCheckOut={selectedDates.checkOut}
+                  onSelectRange={(checkIn, checkOut) => setSelectedDates({ checkIn, checkOut })}
+                  compact
+                />
+              </div>
 
               {/* Booking CTA */}
               <button
@@ -564,6 +595,8 @@ export default function RoomDetail() {
                 <CalendarCheck size={18} />
                 {!room.is_available
                   ? 'Currently Unavailable'
+                  : selectedDates.checkIn && selectedDates.checkOut
+                  ? `Book ${selectedDates.checkIn} → ${selectedDates.checkOut} (${calculateStayDays(selectedDates.checkIn, selectedDates.checkOut)}n)`
                   : room.is_occupied_today
                   ? `Book Free Dates (From ${room.occupied_until})`
                   : 'Book Exam Stay (Instant Confirm)'}
@@ -741,8 +774,11 @@ export default function RoomDetail() {
       <BookingModal
         room={room}
         isOpen={bookingModalOpen}
+        initialCheckIn={selectedDates.checkIn}
+        initialCheckOut={selectedDates.checkOut}
         onClose={() => setBookingModalOpen(false)}
         onBookingConfirmed={async () => {
+          setSelectedDates({ checkIn: '', checkOut: '' });
           try {
             const res = await roomService.getRoomById(id);
             if (res?.room) setRoom(res.room);

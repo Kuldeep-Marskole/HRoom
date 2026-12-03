@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { roomController, placeController } = require('../controllers');
-const { verifyToken, requireOwner } = require('../middleware/auth');
+const { verifyToken, optionalAuth, requireOwner } = require('../middleware/auth');
 const { upload } = require('../middleware/upload');
 
 // Public room browsing routes
@@ -23,7 +23,7 @@ router.post(
 // Room recommendations & details (Public)
 router.get('/:id/similar', roomController.getSimilarRooms);
 router.get('/:id/nearby-places', placeController.getRoomNearbyPlaces);
-router.get('/:id', roomController.getRoomById);
+router.get('/:id', optionalAuth, roomController.getRoomById);
 
 // Update room details (Owner only)
 router.put(
