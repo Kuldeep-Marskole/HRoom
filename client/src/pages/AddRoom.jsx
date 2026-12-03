@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { roomService } from '../services/api';
 import { searchAddresses, searchCities, reverseGeocode } from '../services/geocoding';
 import LocationPickerMap from '../components/LocationPickerMap';
+import AmenitySelector from '../components/AmenitySelector';
 import {
   Building2,
   MapPin,
@@ -46,6 +47,7 @@ export default function AddRoom() {
     landmark: '',
     price_per_night: '',
     gender_allowed: 'any',
+    amenities: [],
     latitude: '',
     longitude: '',
     imageUrls: ''
@@ -634,6 +636,7 @@ export default function AddRoom() {
         data.append('landmark', formData.landmark.trim());
         data.append('price_per_night', formData.price_per_night);
         data.append('gender_allowed', formData.gender_allowed);
+        data.append('amenities', JSON.stringify(formData.amenities));
         data.append('latitude', formData.latitude);
         data.append('longitude', formData.longitude);
 
@@ -801,6 +804,34 @@ export default function AddRoom() {
                 <option value="female">Female Only (Girls Hostel)</option>
               </select>
             </div>
+          </div>
+
+          {/* Room Amenities Section */}
+          <div
+            style={{
+              marginBottom: '1.75rem',
+              padding: '1.25rem',
+              backgroundColor: '#f8fafc',
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0'
+            }}
+          >
+            <div style={{ marginBottom: '0.85rem' }}>
+              <h2 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Sparkles size={18} color="#2563eb" /> Room Amenities &amp; Facilities
+              </h2>
+              <p style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '0.15rem' }}>
+                Select what is included with this room or add custom amenities so students know what to expect
+              </p>
+            </div>
+
+            <AmenitySelector
+              selected={formData.amenities}
+              onChange={(nextAmenities) =>
+                setFormData((prev) => ({ ...prev, amenities: nextAmenities }))
+              }
+              disabled={loading}
+            />
           </div>
 
           {/* Room Location & Interactive Map Pin Picker */}

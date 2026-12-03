@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { roomService, bookingService } from '../services/api';
+import AmenitySelector from '../components/AmenitySelector';
+import { getAmenityMeta } from '../constants/amenities';
 import { 
   PlusCircle, 
   BedDouble, 
@@ -20,7 +22,10 @@ import {
   MessageCircle,
   Clock,
   TrendingUp,
-  Receipt
+  Receipt,
+  Sparkles,
+  X,
+  Check
 } from 'lucide-react';
 
 export default function OwnerDashboard() {
@@ -37,6 +42,12 @@ export default function OwnerDashboard() {
   const [reservations, setReservations] = useState([]);
   const [ownerStats, setOwnerStats] = useState(null);
   const [loadingReservations, setLoadingReservations] = useState(false);
+
+  // Edit amenities modal state
+  const [editingRoom, setEditingRoom] = useState(null);
+  const [draftAmenities, setDraftAmenities] = useState([]);
+  const [savingAmenities, setSavingAmenities] = useState(false);
+  const [amenitiesError, setAmenitiesError] = useState(null);
 
   const fetchRooms = async () => {
     setLoading(true);
@@ -100,6 +111,41 @@ export default function OwnerDashboard() {
       alert(`Could not delete room: ${err.message}`);
     } finally {
       setActionLoading(null);
+    }
+  };
+
+  const openAmenitiesModal = (room) => {
+    setEditingRoom(room);
+    setDraftAmenities(Array.isArray(room.amenities) ? [...room.amenities] : []);
+    setAmenitiesError(null);
+  };
+
+  const closeAmenitiesModal = () => {
+    if (savingAmenities) return;
+    setEditingRoom(null);
+    setDraftAmenities([]);
+    setAmenitiesError(null);
+  };
+
+  const handleSaveAmenities = async () => {
+    if (!editingRoom) return;
+    setSavingAmenities(true);
+    setAmenitiesError(null);
+    try {
+      const res = await roomService.updateRoom(editingRoom.id, {
+        amenities: draftAmenities
+      });
+      const updatedAmenities = res?.room?.amenities ?? draftAmenities;
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === editingRoom.id ? { ...r, amenities: updatedAmenities } : r
+        )
+      );
+      setEditingRoom(null);
+    } catch (err) {
+      setAmenitiesError(err.message || 'Could not update amenities.');
+    } finally {
+      setSavingAmenities(false);
     }
   };
 
@@ -352,13 +398,46 @@ export default function OwnerDashboard() {
                       </div>
 
                       {room.description && (
-                        <p style={{ fontSize: '0.825rem', color: '#475569', marginBottom: '1.25rem', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        <p style={{ fontSize: '0.825rem', color: '#475569', marginBottom: '0.85rem', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                           {room.description}
                         </p>
                       )}
 
+                      {/* Room Amenities Summary */}
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginBottom: '1.1rem' }}>
+                        {Array.isArray(room.amenities) && room.amenities.length > 0 ? (
+                          <>
+                            {room.amenities.slice(0, 4).map((amenity) => {
+                              const { Icon } = getAmenityMeta(amenity);
+                              return (
+                                <span
+                                  key={amenity}
+                                  className="badge"
+                                  style={{ backgroundColor: '#f1f5f9', color: '#334155', fontSize: '0.72rem' }}
+                                >
+                                  <Icon size={11} color="#2563eb" />
+                                  {amenity}
+                                </span>
+                              );
+                            })}
+                            {room.amenities.length > 4 && (
+                              <span
+                                className="badge"
+                                style={{ backgroundColor: '#eff6ff', color: '#2563eb', fontSize: '0.72rem' }}
+                              >
+                                +{room.amenities.length - 4} more
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontStyle: 'italic' }}>
+                            No amenities listed yet
+                          </span>
+                        )}
+                      </div>
+
                       {/* Footer Actions */}
-                      <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                      <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                         <button
                           onClick={() => handleToggleAvailability(room)}
                           disabled={actionLoading === room.id}
@@ -379,6 +458,16 @@ export default function OwnerDashboard() {
                         </button>
 
                         <div style={{ display: 'flex', gap: '0.35rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => openAmenitiesModal(room)}
+                            className="btn btn-outline btn-sm"
+                            style={{ fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                            title="Add or Edit Amenities"
+                          >
+                            <Sparkles size={13} color="#2563eb" />
+                            Amenities
+                          </button>
                           <Link
                             to={`/rooms/${room.id}`}
                             className="btn btn-outline btn-sm"
@@ -513,6 +602,148 @@ export default function OwnerDashboard() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ================= EDIT AMENITIES MODAL ================= */}
+      {editingRoom && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Manage Room Amenities"
+          onClick={closeAmenitiesModal}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '14px',
+              maxWidth: '680px',
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
+            }}
+          >
+            <div
+              style={{
+                padding: '1.1rem 1.35rem',
+                borderBottom: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '1rem'
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <Sparkles size={18} color="#2563eb" /> Manage Room Amenities
+                </h3>
+                <p style={{ fontSize: '0.8rem', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {editingRoom.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeAmenitiesModal}
+                disabled={savingAmenities}
+                aria-label="Close amenities modal"
+                style={{
+                  border: '1px solid #e2e8f0',
+                  backgroundColor: '#f8fafc',
+                  borderRadius: '8px',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: '#334155',
+                  flexShrink: 0
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: '1.25rem 1.35rem', overflowY: 'auto' }}>
+              {amenitiesError && (
+                <div
+                  style={{
+                    backgroundColor: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '8px',
+                    padding: '0.65rem 0.9rem',
+                    color: '#991b1b',
+                    fontSize: '0.82rem',
+                    marginBottom: '1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.45rem'
+                  }}
+                >
+                  <AlertCircle size={16} />
+                  <span>{amenitiesError}</span>
+                </div>
+              )}
+
+              <AmenitySelector
+                selected={draftAmenities}
+                onChange={setDraftAmenities}
+                disabled={savingAmenities}
+                compact
+              />
+            </div>
+
+            <div
+              style={{
+                padding: '0.95rem 1.35rem',
+                borderTop: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '0.6rem'
+              }}
+            >
+              <button
+                type="button"
+                onClick={closeAmenitiesModal}
+                disabled={savingAmenities}
+                className="btn btn-outline btn-sm"
+                style={{ backgroundColor: '#ffffff' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveAmenities}
+                disabled={savingAmenities}
+                className="btn btn-primary btn-sm"
+              >
+                {savingAmenities ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Saving...
+                  </>
+                ) : (
+                  <>
+                    <Check size={14} /> Save Amenities
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

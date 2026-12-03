@@ -26,6 +26,43 @@ const DEFAULT_ROOM_IMAGES = [
 ];
 
 /**
+ * Normalize amenities from JSON array, JSON string (FormData), or comma-separated string
+ */
+function parseAmenitiesInput(raw) {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '') return [];
+
+  let items = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      items = Array.isArray(parsed) ? parsed : trimmed.split(',');
+    } catch {
+      items = trimmed.split(',');
+    }
+  }
+
+  if (!Array.isArray(items)) return [];
+
+  const seen = new Set();
+  const normalized = [];
+  for (const entry of items) {
+    if (typeof entry !== 'string') continue;
+    const clean = entry.trim().slice(0, 60);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(clean);
+    if (normalized.length >= 30) break;
+  }
+
+  return normalized;
+}
+
+/**
  * Room Management Controller
  * Handles creating, retrieving, updating, and deleting rooms
  */
@@ -48,7 +85,8 @@ const roomController = {
         landmark,
         latitude,
         longitude,
-        gender_allowed = 'any'
+        gender_allowed = 'any',
+        amenities
       } = req.body;
 
       // 1. Validation
@@ -129,6 +167,8 @@ const roomController = {
         imageUrls.push(DEFAULT_ROOM_IMAGES[Math.floor(Math.random() * DEFAULT_ROOM_IMAGES.length)]);
       }
 
+      const parsedAmenities = parseAmenitiesInput(amenities) || [];
+
       // 4. Insert room into database
       const roomId = await RoomModel.createRoom({
         owner_id: ownerId,
@@ -142,7 +182,8 @@ const roomController = {
         landmark: trimmedLandmark || null,
         latitude: lat,
         longitude: lng,
-        gender_allowed: ['male', 'female', 'any'].includes(gender_allowed) ? gender_allowed : 'any'
+        gender_allowed: ['male', 'female', 'any'].includes(gender_allowed) ? gender_allowed : 'any',
+        amenities: parsedAmenities
       });
 
       // 5. Save room images
@@ -247,7 +288,8 @@ const roomController = {
         latitude,
         longitude,
         is_available,
-        gender_allowed
+        gender_allowed,
+        amenities
       } = req.body;
 
       if (landmark !== undefined && typeof landmark === 'string' && landmark.trim().length > 100) {
@@ -271,6 +313,9 @@ const roomController = {
       if (is_available !== undefined) updateData.is_available = Boolean(is_available);
       if (gender_allowed !== undefined && ['male', 'female', 'any'].includes(gender_allowed)) {
         updateData.gender_allowed = gender_allowed;
+      }
+      if (amenities !== undefined) {
+        updateData.amenities = parseAmenitiesInput(amenities) || [];
       }
 
       await RoomModel.updateRoom(roomId, ownerId, updateData);
@@ -331,6 +376,7 @@ const roomController = {
         gender_allowed,
         min_price,
         max_price,
+        amenities,
         sort,
         page = 1,
         limit = 12
@@ -342,6 +388,7 @@ const roomController = {
         gender_allowed,
         min_price,
         max_price,
+        amenities,
         sort,
         page,
         limit

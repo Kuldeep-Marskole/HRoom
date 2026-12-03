@@ -17,8 +17,9 @@ async function startServer() {
 
   try {
     await RoomModel.ensureLocationColumns();
+    await RoomModel.ensureAmenitiesColumn();
   } catch (err) {
-    console.warn('Could not verify room location columns at startup:', err.message);
+    console.warn('Could not verify room columns at startup:', err.message);
   }
 
   app.listen(PORT, () => {

@@ -207,6 +207,7 @@ const seedRooms = [
     latitude: 25.138800,
     longitude: 75.842300,
     gender_allowed: 'male',
+    amenities: ['High-Speed Wi-Fi', 'Study Desk & Chair', '24/7 Power Backup', 'Air Conditioning (AC)', 'RO Drinking Water'],
     images: [
       'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
@@ -223,6 +224,7 @@ const seedRooms = [
     latitude: 25.195000,
     longitude: 75.820000,
     gender_allowed: 'female',
+    amenities: ['CCTV & Security', 'RO Drinking Water', 'Attached Bathroom', 'High-Speed Wi-Fi', 'Hot Water Geyser'],
     images: [
       'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
@@ -239,6 +241,7 @@ const seedRooms = [
     latitude: 25.143200,
     longitude: 75.849600,
     gender_allowed: 'any',
+    amenities: ['Hot Water Geyser', 'High-Speed Wi-Fi', 'Study Desk & Chair', '24/7 Power Backup'],
     images: [
       'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1540518614846-7ede433c4ef3?auto=format&fit=crop&w=800&q=80'
@@ -254,6 +257,7 @@ const seedRooms = [
     latitude: 28.692000,
     longitude: 77.208000,
     gender_allowed: 'any',
+    amenities: ['High-Speed Wi-Fi', 'RO Drinking Water', 'Study Desk & Chair', 'Wardrobe / Locker'],
     images: [
       'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
@@ -270,6 +274,7 @@ const seedRooms = [
     latitude: 28.546000,
     longitude: 77.194000,
     gender_allowed: 'male',
+    amenities: ['High-Speed Wi-Fi', 'Study Desk & Chair', '24/7 Power Backup', 'Air Conditioning (AC)', 'RO Drinking Water'],
     images: [
       'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=800&q=80'
@@ -285,6 +290,7 @@ const seedRooms = [
     latitude: 28.729000,
     longitude: 77.125000,
     gender_allowed: 'female',
+    amenities: ['CCTV & Security', 'RO Drinking Water', 'Attached Bathroom', 'High-Speed Wi-Fi', 'Hot Water Geyser'],
     images: [
       'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'
@@ -300,6 +306,7 @@ const seedRooms = [
     latitude: 12.982000,
     longitude: 77.725000,
     gender_allowed: 'any',
+    amenities: ['Air Conditioning (AC)', 'High-Speed Wi-Fi', '24/7 Power Backup', 'Study Desk & Chair', 'Attached Bathroom'],
     images: [
       'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
@@ -316,6 +323,7 @@ const seedRooms = [
     latitude: 13.018000,
     longitude: 77.568000,
     gender_allowed: 'any',
+    amenities: ['High-Speed Wi-Fi', 'Study Desk & Chair', 'RO Drinking Water', 'Hot Water Geyser', 'Two-Wheeler Parking'],
     images: [
       'https://images.unsplash.com/photo-1540518614846-7ede433c4ef3?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=800&q=80'
@@ -331,6 +339,7 @@ const seedRooms = [
     latitude: 19.129000,
     longitude: 72.915000,
     gender_allowed: 'any',
+    amenities: ['Air Conditioning (AC)', 'High-Speed Wi-Fi', 'Attached Bathroom', '24/7 Power Backup', 'Wardrobe / Locker'],
     images: [
       'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=80'
@@ -346,6 +355,7 @@ const seedRooms = [
     latitude: 18.528000,
     longitude: 73.848000,
     gender_allowed: 'any',
+    amenities: ['High-Speed Wi-Fi', 'RO Drinking Water', 'Study Desk & Chair', 'Laundry Facility'],
     images: [
       'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80'
@@ -361,6 +371,7 @@ const seedRooms = [
     latitude: 26.862000,
     longitude: 75.815000,
     gender_allowed: 'any',
+    amenities: ['Study Desk & Chair', 'High-Speed Wi-Fi', 'RO Drinking Water', '24/7 Power Backup'],
     images: [
       'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'
@@ -439,8 +450,8 @@ async function runSeed() {
       if (existing.length === 0) {
         const [res] = await connection.query(
           `INSERT INTO rooms 
-            (owner_id, title, description, price_per_night, address, city, latitude, longitude, is_available, gender_allowed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?)`,
+            (owner_id, title, description, price_per_night, address, city, latitude, longitude, is_available, gender_allowed, amenities)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?)`,
           [
             ownerId,
             room.title,
@@ -450,7 +461,8 @@ async function runSeed() {
             room.city,
             room.latitude,
             room.longitude,
-            room.gender_allowed
+            room.gender_allowed,
+            JSON.stringify(room.amenities || [])
           ]
         );
         const roomId = res.insertId;

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback , useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { roomService } from '../services/api';
+import { PREDEFINED_AMENITIES, getAmenityMeta } from '../constants/amenities';
 import {
   Search,
   MapPin,
@@ -36,6 +37,10 @@ export default function Rooms() {
   const [genderFilter, setGenderFilter] = useState(searchParams.get('gender_allowed') || 'any');
   const [minPrice, setMinPrice] = useState(searchParams.get('min_price') || '');
   const [maxPrice, setMaxPrice] = useState(searchParams.get('max_price') || '');
+  const [selectedAmenities, setSelectedAmenities] = useState(() => {
+    const raw = searchParams.get('amenities') || '';
+    return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  });
   const [sortBy, setSortBy] = useState(searchParams.get('sort') || 'newest');
   const [currentPage, setCurrentPage] = useState(parseInt(searchParams.get('page') || '1', 10));
 
@@ -90,6 +95,7 @@ export default function Rooms() {
       if (genderFilter && genderFilter !== 'any') query.gender_allowed = genderFilter;
       if (minPrice) query.min_price = minPrice;
       if (maxPrice) query.max_price = maxPrice;
+      if (selectedAmenities.length > 0) query.amenities = selectedAmenities.join(',');
 
       const res = await roomService.getAllRooms(query);
       setRooms(res.rooms || []);
@@ -103,6 +109,7 @@ export default function Rooms() {
         gender_allowed: genderFilter,
         min_price: minPrice,
         max_price: maxPrice,
+        amenities: selectedAmenities.join(','),
         sort: sortBy,
         page: currentPage
       });
@@ -111,7 +118,7 @@ export default function Rooms() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, selectedCity, genderFilter, minPrice, maxPrice, sortBy, currentPage, updateUrlParams]);
+  }, [searchTerm, selectedCity, genderFilter, minPrice, maxPrice, selectedAmenities, sortBy, currentPage, updateUrlParams]);
 
   useEffect(() => {
     fetchRooms();
@@ -182,11 +189,19 @@ export default function Rooms() {
     setGenderFilter('any');
     setMinPrice('');
     setMaxPrice('');
+    setSelectedAmenities([]);
     setSortBy('newest');
     setCurrentPage(1);
   };
 
-  const hasActiveFilters = searchTerm !== '' || selectedCity !== 'All' || genderFilter !== 'any' || minPrice !== '' || maxPrice !== '' || sortBy !== 'newest';
+  const toggleAmenityFilter = (label) => {
+    setSelectedAmenities((prev) =>
+      prev.includes(label) ? prev.filter((a) => a !== label) : [...prev, label]
+    );
+    setCurrentPage(1);
+  };
+
+  const hasActiveFilters = searchTerm !== '' || selectedCity !== 'All' || genderFilter !== 'any' || minPrice !== '' || maxPrice !== '' || selectedAmenities.length > 0 || sortBy !== 'newest';
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: 'calc(100vh - 4rem)', paddingBottom: '4rem' }}>
@@ -348,6 +363,13 @@ export default function Rooms() {
               </span>
             )}
 
+            {selectedAmenities.map((amenity) => (
+              <span key={amenity} className="badge badge-primary" style={{ gap: '0.3rem' }}>
+                {amenity}
+                <X size={13} style={{ cursor: 'pointer' }} onClick={() => toggleAmenityFilter(amenity)} />
+              </span>
+            ))}
+
             <button
               onClick={handleResetFilters}
               style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.2rem', marginLeft: 'auto' }}
@@ -494,6 +516,38 @@ export default function Rooms() {
                     onChange={(e) => { setMaxPrice(e.target.value); setCurrentPage(1); }}
                     style={{ width: '50%', padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
                   />
+                </div>
+              </div>
+
+              {/* Amenities Filter */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#475569', marginBottom: '0.45rem' }}>
+                  Amenities
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                  {PREDEFINED_AMENITIES.slice(0, 8).map((item) => {
+                    const isSelected = selectedAmenities.includes(item.label);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => toggleAmenityFilter(item.label)}
+                        style={{
+                          padding: '0.3rem 0.55rem',
+                          borderRadius: '6px',
+                          border: '1px solid',
+                          borderColor: isSelected ? '#2563eb' : '#cbd5e1',
+                          backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
+                          color: isSelected ? '#2563eb' : '#475569',
+                          fontSize: '0.73rem',
+                          fontWeight: isSelected ? 700 : 500,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -656,20 +710,26 @@ export default function Rooms() {
                           </p>
 
                           {/* Key Amenities */}
-                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1rem', marginTop: 'auto' }}>
-                            <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569', fontSize: '0.7rem' }}>
-                              <Wifi size={10} /> Fast Wi-Fi
-                            </span>
-                            <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569', fontSize: '0.7rem' }}>
-                              Study Table
-                            </span>
-                            <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569', fontSize: '0.7rem' }}>
-                              RO Water
-                            </span>
-                          </div>
+                          {Array.isArray(room.amenities) && room.amenities.length > 0 && (
+                            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                              {room.amenities.slice(0, 3).map((amenity) => {
+                                const { Icon } = getAmenityMeta(amenity);
+                                return (
+                                  <span key={amenity} className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569', fontSize: '0.7rem' }}>
+                                    <Icon size={10} /> {amenity}
+                                  </span>
+                                );
+                              })}
+                              {room.amenities.length > 3 && (
+                                <span className="badge" style={{ backgroundColor: '#eff6ff', color: '#2563eb', fontSize: '0.7rem' }}>
+                                  +{room.amenities.length - 3} more
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           {/* Footer with Host Info & Action */}
-                          <div style={{ paddingTop: '0.75rem', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div style={{ marginTop: 'auto', paddingTop: '0.75rem', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: '#64748b' }}>
                               <ShieldCheck size={14} color="#10b981" />
                               <span>Host: {room.owner_name?.split(' ')[0]}</span>

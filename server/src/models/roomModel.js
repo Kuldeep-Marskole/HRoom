@@ -1,20 +1,47 @@
 const { pool } = require('../config/db');
 
 /**
+ * Safely parse a MySQL JSON/TEXT column or JSON_ARRAYAGG value into an array
+ */
+function parseJsonArray(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+/**
+ * Normalize a room row from MySQL into API response shape
+ */
+function formatRoomRow(row) {
+  const { images_json, amenities, ...rest } = row;
+  const parsedImages = images_json !== undefined ? parseJsonArray(images_json) : undefined;
+  const formatted = {
+    ...rest,
+    amenities: parseJsonArray(amenities)
+  };
+  if (parsedImages !== undefined) {
+    formatted.images = parsedImages;
+  }
+  return formatted;
+}
+
+/**
  * Room Model
  * Database operations for rooms & room_images tables
  */
 const RoomModel = {
   /**
-   * Ensure optional location columns (state, pincode, landmark) exist on rooms table
+   * Ensure missing columns exist on pre-existing rooms tables
    */
-  async ensureLocationColumns() {
-    const columns = [
-      { name: 'state', ddl: 'VARCHAR(100) DEFAULT NULL AFTER city' },
-      { name: 'pincode', ddl: 'VARCHAR(20) DEFAULT NULL AFTER state' },
-      { name: 'landmark', ddl: 'VARCHAR(100) DEFAULT NULL AFTER pincode' }
-    ];
-
+  async _ensureColumns(columns) {
     for (const col of columns) {
       const [rows] = await pool.query(
         `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
@@ -25,6 +52,26 @@ const RoomModel = {
         await pool.query(`ALTER TABLE rooms ADD COLUMN ${col.name} ${col.ddl}`);
       }
     }
+  },
+
+  /**
+   * Ensure optional location columns (state, pincode, landmark) exist on rooms table
+   */
+  async ensureLocationColumns() {
+    await this._ensureColumns([
+      { name: 'state', ddl: 'VARCHAR(100) DEFAULT NULL AFTER city' },
+      { name: 'pincode', ddl: 'VARCHAR(20) DEFAULT NULL AFTER state' },
+      { name: 'landmark', ddl: 'VARCHAR(100) DEFAULT NULL AFTER pincode' }
+    ]);
+  },
+
+  /**
+   * Ensure amenities JSON column exists on rooms table
+   */
+  async ensureAmenitiesColumn() {
+    await this._ensureColumns([
+      { name: 'amenities', ddl: 'JSON DEFAULT NULL AFTER gender_allowed' }
+    ]);
   },
 
   /**
@@ -42,12 +89,14 @@ const RoomModel = {
     landmark = null,
     latitude,
     longitude,
-    gender_allowed = 'any'
+    gender_allowed = 'any',
+    amenities = []
   }) {
+    const normalizedAmenities = Array.isArray(amenities) ? amenities : [];
     const [result] = await pool.query(
       `INSERT INTO rooms 
-        (owner_id, title, description, price_per_night, address, city, state, pincode, landmark, latitude, longitude, gender_allowed)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (owner_id, title, description, price_per_night, address, city, state, pincode, landmark, latitude, longitude, gender_allowed, amenities)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         owner_id,
         title,
@@ -60,7 +109,8 @@ const RoomModel = {
         landmark || null,
         latitude,
         longitude,
-        gender_allowed
+        gender_allowed,
+        JSON.stringify(normalizedAmenities)
       ]
     );
 
@@ -112,7 +162,7 @@ const RoomModel = {
 
     if (rooms.length === 0) return null;
 
-    const room = rooms[0];
+    const room = formatRoomRow(rooms[0]);
     const images = await this.getRoomImages(id);
     room.images = images.map((img) => img.image_url);
 
@@ -137,14 +187,7 @@ const RoomModel = {
       [ownerId]
     );
 
-    return rooms.map((r) => {
-      let images = [];
-      if (r.images_json) {
-        images = typeof r.images_json === 'string' ? JSON.parse(r.images_json) : r.images_json; // parsing the URL from JSON 
-      }
-      const { images_json, ...rest } = r; // in the rest(object) we are storing everything except "images_json" exact name of hte key name. 
-      return { ...rest, images: images.filter(Boolean) };
-    });
+    return rooms.map(formatRoomRow);
   },
 
   /**
@@ -163,7 +206,8 @@ const RoomModel = {
       'latitude',
       'longitude',
       'is_available',
-      'gender_allowed'
+      'gender_allowed',
+      'amenities'
     ];
 
     const updates = [];
@@ -172,7 +216,7 @@ const RoomModel = {
     for (const [key, val] of Object.entries(updateData)) { // Object.entries() makes the array of objects [key , value]. 
       if (allowedFields.includes(key) && val !== undefined) {
         updates.push(`${key} = ?`);
-        values.push(val);
+        values.push(key === 'amenities' ? JSON.stringify(Array.isArray(val) ? val : []) : val);
       }
     }
 
@@ -207,6 +251,7 @@ const RoomModel = {
     gender_allowed,
     min_price,
     max_price,
+    amenities,
     sort = 'newest',
     page = 1,
     limit = 12
@@ -238,6 +283,17 @@ const RoomModel = {
     if (max_price && !isNaN(Number(max_price))) {
       whereClause += ' AND r.price_per_night <= ?';
       params.push(Number(max_price));
+    }
+
+    const amenityFilters = Array.isArray(amenities)
+      ? amenities
+      : typeof amenities === 'string' && amenities.trim()
+      ? amenities.split(',').map((a) => a.trim()).filter(Boolean)
+      : [];
+
+    for (const amenity of amenityFilters) {
+      whereClause += ' AND JSON_CONTAINS(r.amenities, ?)';
+      params.push(JSON.stringify(amenity));
     }
 
     // 1. Get total count for pagination
@@ -286,14 +342,7 @@ const RoomModel = {
     const queryParams = [...params, limitNum, offset];
     const [rows] = await pool.query(query, queryParams);
 
-    const rooms = rows.map((r) => {
-      let images = [];
-      if (r.images_json) {
-        images = typeof r.images_json === 'string' ? JSON.parse(r.images_json) : r.images_json;
-      }
-      const { images_json, ...rest } = r;
-      return { ...rest, images: images.filter(Boolean) };
-    });
+    const rooms = rows.map(formatRoomRow);
 
     return {
       rooms,
@@ -364,14 +413,7 @@ const RoomModel = {
       rows = [...rows, ...fallbackRows];
     }
 
-    return rows.map((r) => {
-      let images = [];
-      if (r.images_json) {
-        images = typeof r.images_json === 'string' ? JSON.parse(r.images_json) : r.images_json;
-      }
-      const { images_json, ...rest } = r;
-      return { ...rest, images: images.filter(Boolean) };
-    });
+    return rows.map(formatRoomRow);
   }
 };
 

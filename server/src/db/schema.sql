@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   longitude DECIMAL(10, 7) NOT NULL,
   is_available BOOLEAN NOT NULL DEFAULT TRUE,
   gender_allowed ENUM('male', 'female', 'any') NOT NULL DEFAULT 'any',
+  amenities JSON DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_rooms_city (city),

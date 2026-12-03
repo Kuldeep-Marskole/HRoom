@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { roomService, placeService } from '../services/api';
+import { getAmenityMeta } from '../constants/amenities';
 import RoomMap from '../components/RoomMap';
 import BookingModal from '../components/BookingModal';
 import { 
@@ -327,52 +328,28 @@ export default function RoomDetail() {
             {/* Room Amenities Grid */}
             <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Sparkles size={18} color="#2563eb" /> Included Amenities for Exam Aspirants
+                <Sparkles size={18} color="#2563eb" /> Room Amenities &amp; Facilities
               </h3>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
-                    <Wifi size={16} />
-                  </div>
-                  <span>High-Speed Wi-Fi</span>
+              {Array.isArray(room.amenities) && room.amenities.length > 0 ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
+                  {room.amenities.map((amenity) => {
+                    const { Icon, label } = getAmenityMeta(amenity);
+                    return (
+                      <div key={amenity} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
+                        <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb', flexShrink: 0 }}>
+                          <Icon size={16} />
+                        </div>
+                        <span>{label}</span>
+                      </div>
+                    );
+                  })}
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
-                    <BookOpen size={16} />
-                  </div>
-                  <span>Dedicated Study Desk &amp; Chair</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
-                    <Droplets size={16} />
-                  </div>
-                  <span>RO Purified Drinking Water</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
-                    <Zap size={16} />
-                  </div>
-                  <span>24/7 Power Backup</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
-                    <Bath size={16} />
-                  </div>
-                  <span>Hot Water Geyser</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#334155', fontSize: '0.875rem' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
-                    <ShieldCheck size={16} />
-                  </div>
-                  <span>CCTV &amp; Biometric Security</span>
-                </div>
-              </div>
+              ) : (
+                <p style={{ color: '#64748b', fontSize: '0.875rem' }}>
+                  No specific amenities listed by the host yet. Contact the host directly to confirm included facilities.
+                </p>
+              )}
             </div>
 
             {/* Description */}
