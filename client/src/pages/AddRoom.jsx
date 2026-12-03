@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { roomService } from '../services/api';
 import { 
@@ -12,7 +12,12 @@ import {
   Loader2, 
   ArrowLeft, 
   Sparkles,
-  Check
+  Check,
+  X,
+  Eye,
+  Trash2,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 const POPULAR_CITIES = [
@@ -33,6 +38,7 @@ const SAMPLE_PHOTO_PRESETS = [
 
 export default function AddRoom() {
   const navigate = useNavigate();
+  const fileInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
     title: '',
@@ -46,11 +52,72 @@ export default function AddRoom() {
     imageUrls: ''
   });
 
-  const [selectedFiles, setSelectedFiles] = useState([]);
-  const [filePreviews, setFilePreviews] = useState([]);
+  const [uploadedPhotos, setUploadedPhotos] = useState([]);
+  const uploadedPhotosRef = useRef([]);
+  const [photoError, setPhotoError] = useState(null);
+  const [previewIndex, setPreviewIndex] = useState(null);
+  const [failedPreviewKeys, setFailedPreviewKeys] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [usingPresetPhotos, setUsingPresetPhotos] = useState(false);
+
+  useEffect(() => {
+    uploadedPhotosRef.current = uploadedPhotos;
+  }, [uploadedPhotos]);
+
+  useEffect(() => {
+    return () => {
+      uploadedPhotosRef.current.forEach((photo) => {
+        URL.revokeObjectURL(photo.previewUrl);
+      });
+    };
+  }, []);
+
+  const urlPhotos = useMemo(() => {
+    return formData.imageUrls
+      .split(',')
+      .map((u) => u.trim())
+      .filter((u) => /^https?:\/\//i.test(u));
+  }, [formData.imageUrls]);
+
+  const allPreviews = useMemo(() => {
+    const files = uploadedPhotos.map((photo, index) => ({
+      key: photo.id,
+      type: 'file',
+      fileIndex: index,
+      src: photo.previewUrl,
+      label: photo.file.name,
+      meta: `${(photo.file.size / 1024).toFixed(0)} KB`
+    }));
+
+    const urls = urlPhotos.map((url, index) => ({
+      key: `url-${index}-${url}`,
+      type: 'url',
+      urlIndex: index,
+      src: url,
+      label: `Image URL #${index + 1}`,
+      meta: SAMPLE_PHOTO_PRESETS.includes(url) ? 'Sample Preset' : 'External URL'
+    }));
+
+    return [...files, ...urls];
+  }, [uploadedPhotos, urlPhotos]);
+
+  useEffect(() => {
+    if (previewIndex === null) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setPreviewIndex(null);
+      } else if (e.key === 'ArrowRight' && allPreviews.length > 1) {
+        setPreviewIndex((prev) => (prev + 1) % allPreviews.length);
+      } else if (e.key === 'ArrowLeft' && allPreviews.length > 1) {
+        setPreviewIndex((prev) => (prev - 1 + allPreviews.length) % allPreviews.length);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewIndex, allPreviews.length]);
 
   const handleCityChange = (cityName) => {
     const matched = POPULAR_CITIES.find((c) => c.name === cityName);
@@ -64,19 +131,78 @@ export default function AddRoom() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === 'imageUrls') {
+      setUsingPresetPhotos(false);
+    }
   };
 
   const handleFileChange = (e) => {
-    const files = Array.from(e.target.files);
-    if (files.length > 5) {
-      alert('You can upload a maximum of 5 images.');
+    const incomingFiles = Array.from(e.target.files || []);
+    // Reset native input so the same file can be re-selected after removal
+    e.target.value = '';
+
+    if (incomingFiles.length === 0) return;
+
+    setPhotoError(null);
+
+    const maxSizeBytes = 5 * 1024 * 1024;
+    const validFiles = incomingFiles.filter((file) => file.size <= maxSizeBytes);
+    if (validFiles.length < incomingFiles.length) {
+      setPhotoError('Some files were skipped because each photo must be 5MB or smaller.');
+    }
+
+    if (validFiles.length === 0) return;
+
+    if (uploadedPhotos.length + validFiles.length > 5) {
+      setPhotoError(`You can upload a maximum of 5 photos (${uploadedPhotos.length}/5 already selected).`);
       return;
     }
-    setSelectedFiles(files);
 
-    // Create object URLs for immediate preview
-    const previews = files.map((file) => URL.createObjectURL(file));
-    setFilePreviews(previews);
+    const nextPhotos = validFiles.map((file) => ({
+      id: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2)}`,
+      file,
+      previewUrl: URL.createObjectURL(file)
+    }));
+
+    setUploadedPhotos((prev) => [...prev, ...nextPhotos]);
+  };
+
+  const handleRemovePhoto = (item) => {
+    const nextLength = allPreviews.length - 1;
+
+    if (item.type === 'file') {
+      URL.revokeObjectURL(item.src);
+      setUploadedPhotos((prev) => prev.filter((p) => p.id !== item.key));
+      setPhotoError(null);
+    } else if (item.type === 'url') {
+      const updatedUrls = urlPhotos.filter((_, idx) => idx !== item.urlIndex);
+      setFormData((prev) => ({
+        ...prev,
+        imageUrls: updatedUrls.join(', ')
+      }));
+      setUsingPresetPhotos(false);
+    }
+
+    if (previewIndex !== null) {
+      if (nextLength <= 0) {
+        setPreviewIndex(null);
+      } else {
+        setPreviewIndex((prev) => Math.min(prev, nextLength - 1));
+      }
+    }
+  };
+
+  const handleClearAllPhotos = () => {
+    uploadedPhotos.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+    setUploadedPhotos([]);
+    setFormData((prev) => ({ ...prev, imageUrls: '' }));
+    setUsingPresetPhotos(false);
+    setPhotoError(null);
+    setPreviewIndex(null);
+    setFailedPreviewKeys({});
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   const applyPresetPhotos = () => {
@@ -85,6 +211,7 @@ export default function AddRoom() {
       imageUrls: SAMPLE_PHOTO_PRESETS.join(', ')
     }));
     setUsingPresetPhotos(true);
+    setPhotoError(null);
   };
 
   const handleSubmit = async (e) => {
@@ -94,7 +221,7 @@ export default function AddRoom() {
 
     try {
       // Create FormData if files are attached
-      if (selectedFiles.length > 0) {
+      if (uploadedPhotos.length > 0) {
         const data = new FormData();
         data.append('title', formData.title);
         data.append('description', formData.description);
@@ -109,8 +236,8 @@ export default function AddRoom() {
           data.append('imageUrls', formData.imageUrls);
         }
 
-        selectedFiles.forEach((file) => {
-          data.append('images', file);
+        uploadedPhotos.forEach((photo) => {
+          data.append('images', photo.file);
         });
 
         await roomService.createRoom(data);
@@ -363,36 +490,88 @@ export default function AddRoom() {
               <label style={{ fontSize: '0.9rem', fontWeight: 700, color: '#334155', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <ImageIcon size={18} color="#2563eb" /> Room Photos
               </label>
-              <button
-                type="button"
-                onClick={applyPresetPhotos}
-                className="btn btn-outline btn-sm"
-                style={{ fontSize: '0.75rem', backgroundColor: usingPresetPhotos ? '#ecfdf5' : 'white' }}
-              >
-                {usingPresetPhotos ? <Check size={13} color="#10b981" /> : <Sparkles size={13} color="#f59e0b" />}
-                {usingPresetPhotos ? 'Presets Applied' : 'Use Sample Hostel Photos'}
-              </button>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {allPreviews.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllPhotos}
+                    className="btn btn-outline btn-sm"
+                    style={{ fontSize: '0.75rem', color: '#dc2626', borderColor: '#fecaca', backgroundColor: '#fff' }}
+                  >
+                    <Trash2 size={13} />
+                    Remove All ({allPreviews.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={applyPresetPhotos}
+                  className="btn btn-outline btn-sm"
+                  style={{ fontSize: '0.75rem', backgroundColor: usingPresetPhotos ? '#ecfdf5' : 'white' }}
+                >
+                  {usingPresetPhotos ? <Check size={13} color="#10b981" /> : <Sparkles size={13} color="#f59e0b" />}
+                  {usingPresetPhotos ? 'Presets Applied' : 'Use Sample Hostel Photos'}
+                </button>
+              </div>
             </div>
+
+            {photoError && (
+              <div
+                style={{
+                  backgroundColor: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  borderRadius: '8px',
+                  padding: '0.55rem 0.75rem',
+                  color: '#991b1b',
+                  fontSize: '0.8rem',
+                  marginBottom: '0.75rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem'
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                  {photoError}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPhotoError(null)}
+                  aria-label="Dismiss photo error"
+                  style={{ border: 'none', background: 'transparent', color: '#991b1b', cursor: 'pointer', display: 'flex', padding: '0.1rem' }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
 
             {/* File Upload Input */}
             <div style={{ marginBottom: '1rem' }}>
               <input
+                ref={fileInputRef}
                 type="file"
                 multiple
                 accept="image/*"
+                disabled={uploadedPhotos.length >= 5}
                 onChange={handleFileChange}
                 style={{
                   width: '100%',
                   padding: '0.5rem',
                   borderRadius: '8px',
                   border: '1px dashed #94a3b8',
-                  backgroundColor: 'white',
-                  fontSize: '0.85rem'
+                  backgroundColor: uploadedPhotos.length >= 5 ? '#f1f5f9' : 'white',
+                  fontSize: '0.85rem',
+                  cursor: uploadedPhotos.length >= 5 ? 'not-allowed' : 'pointer'
                 }}
               />
-              <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.35rem' }}>
-                Upload up to 5 photos from your device (JPG, PNG, WebP &bull; Max 5MB each)
-              </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem', flexWrap: 'wrap', gap: '0.25rem' }}>
+                <p style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                  Upload up to 5 photos from your device (JPG, PNG, WebP &bull; Max 5MB each)
+                </p>
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: uploadedPhotos.length >= 5 ? '#d97706' : '#475569' }}>
+                  {uploadedPhotos.length}/5 files selected
+                </span>
+              </div>
             </div>
 
             {/* Direct Image URLs */}
@@ -416,14 +595,154 @@ export default function AddRoom() {
               />
             </div>
 
-            {/* File Previews */}
-            {filePreviews.length > 0 && (
-              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
-                {filePreviews.map((src, i) => (
-                  <div key={i} style={{ width: '80px', height: '60px', borderRadius: '6px', overflow: 'hidden', border: '1px solid #cbd5e1' }}>
-                    <img src={src} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  </div>
-                ))}
+            {/* Photo Previews Grid (Uploaded Files + Image URLs) */}
+            {allPreviews.length > 0 && (
+              <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155' }}>
+                    Photo Previews ({allPreviews.length})
+                  </span>
+                  <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                    Click a photo to preview full size
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(124px, 1fr))', gap: '0.75rem' }}>
+                  {allPreviews.map((item, idx) => {
+                    const isFailed = Boolean(failedPreviewKeys[item.key]);
+                    return (
+                      <div
+                        key={item.key}
+                        style={{
+                          position: 'relative',
+                          backgroundColor: 'white',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                          overflow: 'hidden',
+                          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.05)'
+                        }}
+                      >
+                        {/* Remove Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePhoto(item)}
+                          title="Remove photo"
+                          aria-label={`Remove ${item.label}`}
+                          style={{
+                            position: 'absolute',
+                            top: '6px',
+                            right: '6px',
+                            zIndex: 2,
+                            width: '24px',
+                            height: '24px',
+                            borderRadius: '9999px',
+                            border: 'none',
+                            backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                            color: 'white',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <X size={14} />
+                        </button>
+
+                        {/* Clickable Thumbnail */}
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setPreviewIndex(idx)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setPreviewIndex(idx);
+                            }
+                          }}
+                          title="Click to preview photo"
+                          style={{
+                            position: 'relative',
+                            height: '88px',
+                            backgroundColor: '#e2e8f0',
+                            cursor: 'pointer',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          {isFailed ? (
+                            <div
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#64748b',
+                                fontSize: '0.7rem',
+                                padding: '0.25rem',
+                                textAlign: 'center'
+                              }}
+                            >
+                              <ImageIcon size={18} style={{ marginBottom: '0.2rem' }} />
+                              <span>Preview unavailable</span>
+                            </div>
+                          ) : (
+                            <img
+                              src={item.src}
+                              alt={item.label}
+                              onError={() =>
+                                setFailedPreviewKeys((prev) => ({ ...prev, [item.key]: true }))
+                              }
+                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            />
+                          )}
+                        </div>
+
+                        {/* Caption + Preview Action */}
+                        <div style={{ padding: '0.4rem 0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.25rem' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                color: '#1e293b',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis'
+                              }}
+                              title={item.label}
+                            >
+                              {item.label}
+                            </div>
+                            <div style={{ fontSize: '0.66rem', color: '#64748b' }}>
+                              {item.meta}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewIndex(idx)}
+                            title="Preview photo"
+                            aria-label={`Preview ${item.label}`}
+                            style={{
+                              border: '1px solid #e2e8f0',
+                              backgroundColor: '#f8fafc',
+                              color: '#2563eb',
+                              borderRadius: '6px',
+                              padding: '0.25rem',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              flexShrink: 0
+                            }}
+                          >
+                            <Eye size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -445,6 +764,205 @@ export default function AddRoom() {
           </button>
         </form>
       </div>
+
+      {/* Full-Size Photo Preview Modal */}
+      {previewIndex !== null && allPreviews[previewIndex] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo preview"
+          onClick={() => setPreviewIndex(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.8)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              maxWidth: '720px',
+              width: '100%',
+              overflow: 'hidden',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)'
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '0.85rem 1.15rem',
+                borderBottom: '1px solid #e2e8f0'
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {allPreviews[previewIndex].label}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                  Photo {previewIndex + 1} of {allPreviews.length} &bull; {allPreviews[previewIndex].meta}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewIndex(null)}
+                aria-label="Close preview"
+                style={{
+                  border: '1px solid #e2e8f0',
+                  backgroundColor: '#f8fafc',
+                  borderRadius: '8px',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: '#334155',
+                  flexShrink: 0
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Image */}
+            <div
+              style={{
+                position: 'relative',
+                backgroundColor: '#0f172a',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: '280px',
+                maxHeight: '65vh'
+              }}
+            >
+              {failedPreviewKeys[allPreviews[previewIndex].key] ? (
+                <div
+                  style={{
+                    color: '#cbd5e1',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '2rem',
+                    textAlign: 'center'
+                  }}
+                >
+                  <ImageIcon size={36} />
+                  <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Preview unavailable for this image</span>
+                </div>
+              ) : (
+                <img
+                  src={allPreviews[previewIndex].src}
+                  alt={allPreviews[previewIndex].label}
+                  onError={() => {
+                    const key = allPreviews[previewIndex].key;
+                    setFailedPreviewKeys((prev) => ({ ...prev, [key]: true }));
+                  }}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '65vh',
+                    objectFit: 'contain',
+                    display: 'block'
+                  }}
+                />
+              )}
+
+              {allPreviews.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewIndex((prev) => (prev - 1 + allPreviews.length) % allPreviews.length)}
+                    aria-label="Previous photo"
+                    style={{
+                      position: 'absolute',
+                      left: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '9999px',
+                      border: 'none',
+                      backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                      color: 'white',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewIndex((prev) => (prev + 1) % allPreviews.length)}
+                    aria-label="Next photo"
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '9999px',
+                      border: 'none',
+                      backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                      color: 'white',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '0.85rem 1.15rem',
+                borderTop: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc',
+                gap: '0.75rem',
+                flexWrap: 'wrap'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => handleRemovePhoto(allPreviews[previewIndex])}
+                className="btn btn-outline btn-sm"
+                style={{ color: '#dc2626', borderColor: '#fecaca', backgroundColor: 'white' }}
+              >
+                <Trash2 size={14} />
+                Remove This Photo
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewIndex(null)}
+                className="btn btn-primary btn-sm"
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
