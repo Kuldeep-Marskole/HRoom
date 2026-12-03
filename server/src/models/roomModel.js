@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { getTodayDateString, parseDateOnlyToUtcMs } = require('../utils/dateUtils');
 
 /**
  * Safely parse a MySQL JSON/TEXT column or JSON_ARRAYAGG value into an array
@@ -21,12 +22,23 @@ function parseJsonArray(raw) {
  * Normalize a room row from MySQL into API response shape
  */
 function formatRoomRow(row) {
-  const { images_json, amenities, ...rest } = row;
+  const { images_json, amenities, occupied_until, upcoming_bookings_count, ...rest } = row;
   const parsedImages = images_json !== undefined ? parseJsonArray(images_json) : undefined;
+  const isAvailableFlag = Boolean(rest.is_available);
+  const occupiedUntil = occupied_until ? String(occupied_until).slice(0, 10) : null;
+
   const formatted = {
     ...rest,
+    is_available: isAvailableFlag,
+    occupied_until: occupiedUntil,
+    is_occupied_today: Boolean(occupiedUntil),
+    is_available_today: isAvailableFlag && !occupiedUntil,
     amenities: parseJsonArray(amenities)
   };
+
+  if (upcoming_bookings_count !== undefined) {
+    formatted.upcoming_bookings_count = Number(upcoming_bookings_count) || 0;
+  }
   if (parsedImages !== undefined) {
     formatted.images = parsedImages;
   }
@@ -144,20 +156,36 @@ const RoomModel = {
   },
 
   /**
-   * Find room by ID with attached owner details and images
+   * Find room by ID with attached owner details, images, and live booking availability
    */
   async findById(id) {
+    const todayStr = getTodayDateString();
     const [rooms] = await pool.query(
       `SELECT 
         r.*,
         u.name AS owner_name,
         u.phone AS owner_phone,
-        u.email AS owner_email
+        u.email AS owner_email,
+        (
+          SELECT MAX(b.check_out)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_in <= ?
+            AND b.check_out > ?
+        ) AS occupied_until,
+        (
+          SELECT COUNT(*)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_out > ?
+        ) AS upcoming_bookings_count
        FROM rooms r
        JOIN users u ON r.owner_id = u.id
        WHERE r.id = ?
        LIMIT 1`,
-      [id]
+      [todayStr, todayStr, todayStr, id]
     );
 
     if (rooms.length === 0) return null;
@@ -166,13 +194,25 @@ const RoomModel = {
     const images = await this.getRoomImages(id);
     room.images = images.map((img) => img.image_url);
 
+    const [upcomingBookings] = await pool.query(
+      `SELECT check_in, check_out, status
+       FROM bookings
+       WHERE room_id = ?
+         AND (status = 'confirmed' OR (status = 'pending' AND check_in >= ?))
+         AND check_out > ?
+       ORDER BY check_in ASC`,
+      [id, todayStr, todayStr]
+    );
+    room.upcoming_bookings = upcomingBookings;
+
     return room;
   },
 
   /**
-   * Find all rooms listed by a specific owner
+   * Find all rooms listed by a specific owner with live availability counts
    */
   async findByOwnerId(ownerId) {
+    const todayStr = getTodayDateString();
     const [rooms] = await pool.query(
       `SELECT 
         r.*,
@@ -180,11 +220,33 @@ const RoomModel = {
           SELECT JSON_ARRAYAGG(ri.image_url) 
           FROM room_images ri 
           WHERE ri.room_id = r.id
-        ) AS images_json
+        ) AS images_json,
+        (
+          SELECT MAX(b.check_out)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_in <= ?
+            AND b.check_out > ?
+        ) AS occupied_until,
+        (
+          SELECT COUNT(*)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_out > ?
+        ) AS upcoming_bookings_count,
+        (
+          SELECT MIN(b.check_in)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_in > ?
+        ) AS next_booking_check_in
        FROM rooms r
        WHERE r.owner_id = ?
        ORDER BY r.created_at DESC`,
-      [ownerId]
+      [todayStr, todayStr, todayStr, todayStr, ownerId]
     );
 
     return rooms.map(formatRoomRow);
@@ -252,10 +314,14 @@ const RoomModel = {
     min_price,
     max_price,
     amenities,
+    check_in,
+    check_out,
+    available_today,
     sort = 'newest',
     page = 1,
     limit = 12
   } = {}) {
+    const todayStr = getTodayDateString();
     let whereClause = 'WHERE r.is_available = TRUE';
     const params = [];
 
@@ -296,6 +362,32 @@ const RoomModel = {
       params.push(JSON.stringify(amenity));
     }
 
+    const checkInMs = parseDateOnlyToUtcMs(check_in);
+    const checkOutMs = parseDateOnlyToUtcMs(check_out);
+    if (checkInMs !== null && checkOutMs !== null && checkOutMs > checkInMs) {
+      whereClause += `
+        AND NOT EXISTS (
+          SELECT 1 FROM bookings b
+          WHERE b.room_id = r.id
+            AND (b.status = 'confirmed' OR (b.status = 'pending' AND b.check_in >= ?))
+            AND b.check_in < ?
+            AND b.check_out > ?
+        )
+      `;
+      params.push(todayStr, check_out, check_in);
+    } else if (available_today === true || available_today === 'true' || available_today === '1') {
+      whereClause += `
+        AND NOT EXISTS (
+          SELECT 1 FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_in <= ?
+            AND b.check_out > ?
+        )
+      `;
+      params.push(todayStr, todayStr);
+    }
+
     // 1. Get total count for pagination
     const countQuery = `
       SELECT COUNT(*) AS total
@@ -331,7 +423,22 @@ const RoomModel = {
           SELECT JSON_ARRAYAGG(ri.image_url) 
           FROM room_images ri 
           WHERE ri.room_id = r.id
-        ) AS images_json
+        ) AS images_json,
+        (
+          SELECT MAX(b.check_out)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_in <= ?
+            AND b.check_out > ?
+        ) AS occupied_until,
+        (
+          SELECT COUNT(*)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_out > ?
+        ) AS upcoming_bookings_count
       FROM rooms r
       JOIN users u ON r.owner_id = u.id
       ${whereClause}
@@ -339,7 +446,7 @@ const RoomModel = {
       LIMIT ? OFFSET ?
     `;
 
-    const queryParams = [...params, limitNum, offset];
+    const queryParams = [todayStr, todayStr, todayStr, ...params, limitNum, offset];
     const [rows] = await pool.query(query, queryParams);
 
     const rooms = rows.map(formatRoomRow);
@@ -371,6 +478,7 @@ const RoomModel = {
    * Get similar or recommended rooms in the same city (excluding current room)
    */
   async findSimilarRooms(roomId, city, limit = 3) {
+    const todayStr = getTodayDateString();
     let [rows] = await pool.query(
       `SELECT 
         r.*,
@@ -380,13 +488,21 @@ const RoomModel = {
           SELECT JSON_ARRAYAGG(ri.image_url) 
           FROM room_images ri 
           WHERE ri.room_id = r.id
-        ) AS images_json
+        ) AS images_json,
+        (
+          SELECT MAX(b.check_out)
+          FROM bookings b
+          WHERE b.room_id = r.id
+            AND b.status = 'confirmed'
+            AND b.check_in <= ?
+            AND b.check_out > ?
+        ) AS occupied_until
       FROM rooms r
       JOIN users u ON r.owner_id = u.id
       WHERE r.is_available = TRUE AND r.id != ? AND LOWER(r.city) LIKE LOWER(?)
       ORDER BY r.created_at DESC
       LIMIT ?`,
-      [Number(roomId), `%${city}%`, Number(limit)]
+      [todayStr, todayStr, Number(roomId), `%${city}%`, Number(limit)]
     );
 
     // If fewer than limit rooms in the same city, backfill with other available rooms
@@ -402,13 +518,21 @@ const RoomModel = {
             SELECT JSON_ARRAYAGG(ri.image_url) 
             FROM room_images ri 
             WHERE ri.room_id = r.id
-          ) AS images_json
+          ) AS images_json,
+          (
+            SELECT MAX(b.check_out)
+            FROM bookings b
+            WHERE b.room_id = r.id
+              AND b.status = 'confirmed'
+              AND b.check_in <= ?
+              AND b.check_out > ?
+          ) AS occupied_until
         FROM rooms r
         JOIN users u ON r.owner_id = u.id
         WHERE r.is_available = TRUE AND r.id NOT IN (?)
         ORDER BY r.created_at DESC
         LIMIT ?`,
-        [excludeIds, Number(needed)]
+        [todayStr, todayStr, excludeIds, Number(needed)]
       );
       rows = [...rows, ...fallbackRows];
     }

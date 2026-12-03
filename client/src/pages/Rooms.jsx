@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback , useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { roomService } from '../services/api';
 import { PREDEFINED_AMENITIES, getAmenityMeta } from '../constants/amenities';
+import { MAX_STAY_DAYS, getTodayDateString, addDaysToDateString, calculateStayDays } from '../utils/dateUtils';
 import {
   Search,
   MapPin,
@@ -41,6 +42,9 @@ export default function Rooms() {
     const raw = searchParams.get('amenities') || '';
     return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
   });
+  const [checkInFilter, setCheckInFilter] = useState(searchParams.get('check_in') || '');
+  const [checkOutFilter, setCheckOutFilter] = useState(searchParams.get('check_out') || '');
+  const [availableTodayOnly, setAvailableTodayOnly] = useState(searchParams.get('available_today') === 'true');
   const [sortBy, setSortBy] = useState(searchParams.get('sort') || 'newest');
   const [currentPage, setCurrentPage] = useState(parseInt(searchParams.get('page') || '1', 10));
 
@@ -96,6 +100,12 @@ export default function Rooms() {
       if (minPrice) query.min_price = minPrice;
       if (maxPrice) query.max_price = maxPrice;
       if (selectedAmenities.length > 0) query.amenities = selectedAmenities.join(',');
+      if (checkInFilter && checkOutFilter && calculateStayDays(checkInFilter, checkOutFilter) >= 1) {
+        query.check_in = checkInFilter;
+        query.check_out = checkOutFilter;
+      } else if (availableTodayOnly) {
+        query.available_today = 'true';
+      }
 
       const res = await roomService.getAllRooms(query);
       setRooms(res.rooms || []);
@@ -110,6 +120,9 @@ export default function Rooms() {
         min_price: minPrice,
         max_price: maxPrice,
         amenities: selectedAmenities.join(','),
+        check_in: checkInFilter,
+        check_out: checkOutFilter,
+        available_today: availableTodayOnly ? 'true' : '',
         sort: sortBy,
         page: currentPage
       });
@@ -118,7 +131,7 @@ export default function Rooms() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, selectedCity, genderFilter, minPrice, maxPrice, selectedAmenities, sortBy, currentPage, updateUrlParams]);
+  }, [searchTerm, selectedCity, genderFilter, minPrice, maxPrice, selectedAmenities, checkInFilter, checkOutFilter, availableTodayOnly, sortBy, currentPage, updateUrlParams]);
 
   useEffect(() => {
     fetchRooms();
@@ -190,6 +203,9 @@ export default function Rooms() {
     setMinPrice('');
     setMaxPrice('');
     setSelectedAmenities([]);
+    setCheckInFilter('');
+    setCheckOutFilter('');
+    setAvailableTodayOnly(false);
     setSortBy('newest');
     setCurrentPage(1);
   };
@@ -201,7 +217,8 @@ export default function Rooms() {
     setCurrentPage(1);
   };
 
-  const hasActiveFilters = searchTerm !== '' || selectedCity !== 'All' || genderFilter !== 'any' || minPrice !== '' || maxPrice !== '' || selectedAmenities.length > 0 || sortBy !== 'newest';
+  const todayStr = getTodayDateString();
+  const hasActiveFilters = searchTerm !== '' || selectedCity !== 'All' || genderFilter !== 'any' || minPrice !== '' || maxPrice !== '' || selectedAmenities.length > 0 || checkInFilter !== '' || checkOutFilter !== '' || availableTodayOnly || sortBy !== 'newest';
 
   return (
     <div style={{ backgroundColor: '#f8fafc', minHeight: 'calc(100vh - 4rem)', paddingBottom: '4rem' }}>
@@ -370,6 +387,20 @@ export default function Rooms() {
               </span>
             ))}
 
+            {availableTodayOnly && (
+              <span className="badge badge-success" style={{ gap: '0.3rem' }}>
+                Available Today
+                <X size={13} style={{ cursor: 'pointer' }} onClick={() => setAvailableTodayOnly(false)} />
+              </span>
+            )}
+
+            {checkInFilter && checkOutFilter && (
+              <span className="badge badge-primary" style={{ gap: '0.3rem' }}>
+                Dates: {checkInFilter} &rarr; {checkOutFilter}
+                <X size={13} style={{ cursor: 'pointer' }} onClick={() => { setCheckInFilter(''); setCheckOutFilter(''); }} />
+              </span>
+            )}
+
             <button
               onClick={handleResetFilters}
               style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.2rem', marginLeft: 'auto' }}
@@ -519,6 +550,62 @@ export default function Rooms() {
                 </div>
               </div>
 
+              {/* Availability & Stay Dates Filter */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#475569', marginBottom: '0.45rem' }}>
+                  Availability &amp; Stay Dates (Max {MAX_STAY_DAYS}d)
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: '#334155', marginBottom: '0.6rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={availableTodayOnly}
+                    onChange={(e) => {
+                      setAvailableTodayOnly(e.target.checked);
+                      setCurrentPage(1);
+                    }}
+                  />
+                  <span>Available Today Only</span>
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                  <div>
+                    <span style={{ fontSize: '0.7rem', color: '#64748b', display: 'block', marginBottom: '2px' }}>Check-in</span>
+                    <input
+                      type="date"
+                      value={checkInFilter}
+                      min={todayStr}
+                      onChange={(e) => {
+                        const newIn = e.target.value;
+                        setCheckInFilter(newIn);
+                        if (!newIn) {
+                          setCheckOutFilter('');
+                        } else if (!checkOutFilter || calculateStayDays(newIn, checkOutFilter) < 1) {
+                          setCheckOutFilter(addDaysToDateString(newIn, 1));
+                        } else if (calculateStayDays(newIn, checkOutFilter) > MAX_STAY_DAYS) {
+                          setCheckOutFilter(addDaysToDateString(newIn, MAX_STAY_DAYS));
+                        }
+                        setCurrentPage(1);
+                      }}
+                      style={{ width: '100%', padding: '0.35rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.75rem' }}
+                    />
+                  </div>
+                  <div>
+                    <span style={{ fontSize: '0.7rem', color: '#64748b', display: 'block', marginBottom: '2px' }}>Check-out</span>
+                    <input
+                      type="date"
+                      value={checkOutFilter}
+                      min={checkInFilter ? addDaysToDateString(checkInFilter, 1) : addDaysToDateString(todayStr, 1)}
+                      max={checkInFilter ? addDaysToDateString(checkInFilter, MAX_STAY_DAYS) : undefined}
+                      disabled={!checkInFilter}
+                      onChange={(e) => {
+                        setCheckOutFilter(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      style={{ width: '100%', padding: '0.35rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.75rem' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Amenities Filter */}
               <div style={{ marginBottom: '1.25rem' }}>
                 <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#475569', marginBottom: '0.45rem' }}>
@@ -640,9 +727,20 @@ export default function Rooms() {
                             </span>
                           </div>
 
-                          {/* Photo Count Pill */}
-                          {photoCount > 1 && (
-                            <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+                          {/* Live Availability & Photo Count Pills */}
+                          <div style={{ position: 'absolute', top: '10px', right: '10px', display: 'flex', flexDirection: 'column', gap: '0.3rem', alignItems: 'flex-end' }}>
+                            <span
+                              className="badge"
+                              style={{
+                                backgroundColor: room.is_occupied_today ? 'rgba(245, 158, 11, 0.92)' : 'rgba(16, 185, 129, 0.92)',
+                                color: '#ffffff',
+                                fontSize: '0.68rem',
+                                fontWeight: 700
+                              }}
+                            >
+                              {room.is_occupied_today ? `Booked until ${room.occupied_until}` : 'Available Today'}
+                            </span>
+                            {photoCount > 1 && (
                               <span
                                 className="badge"
                                 style={{
@@ -653,8 +751,8 @@ export default function Rooms() {
                               >
                                 📷 {photoCount} photos
                               </span>
-                            </div>
-                          )}
+                            )}
+                          </div>
 
                           {/* Gender Policy Badge */}
                           <div style={{ position: 'absolute', top: '10px', left: '10px' }}>

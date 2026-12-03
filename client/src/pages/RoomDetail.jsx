@@ -52,38 +52,38 @@ export default function RoomDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchRoomAndData = async () => {
-      setLoading(true);
-      setError(null);
+  const fetchRoomAndData = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await roomService.getRoomById(id);
+      setRoom(res.room);
+      setActiveImage(0);
+
+      // Fetch nearby places with distance calculations (Phase 4)
       try {
-        const res = await roomService.getRoomById(id);
-        setRoom(res.room);
-        setActiveImage(0);
-
-        // Fetch nearby places with distance calculations (Phase 4)
-        try {
-          const placeRes = await placeService.getRoomNearbyPlaces(id);
-          setNearbyPlaces(placeRes.places || []);
-          setCategorizedPlaces(placeRes.categorized || null);
-        } catch {
-          // Non-blocking
-        }
-
-        // Fetch similar rooms in the same city
-        try {
-          const simRes = await roomService.getSimilarRooms(id);
-          setSimilarRooms(simRes.rooms || []);
-        } catch {
-          // Non-blocking
-        }
-      } catch (err) {
-        setError(err.message || 'Room not found.');
-      } finally {
-        setLoading(false);
+        const placeRes = await placeService.getRoomNearbyPlaces(id);
+        setNearbyPlaces(placeRes.places || []);
+        setCategorizedPlaces(placeRes.categorized || null);
+      } catch {
+        // Non-blocking
       }
-    };
 
+      // Fetch similar rooms in the same city
+      try {
+        const simRes = await roomService.getSimilarRooms(id);
+        setSimilarRooms(simRes.rooms || []);
+      } catch {
+        // Non-blocking
+      }
+    } catch (err) {
+      setError(err.message || 'Room not found.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchRoomAndData();
     window.scrollTo(0, 0);
   }, [id]);
@@ -294,10 +294,19 @@ export default function RoomDetail() {
             {/* Title & Key Badges */}
             <div style={{ marginBottom: '1.75rem' }}>
               <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-                <span className={`badge ${room.is_available ? 'badge-success' : 'badge-accent'}`}>
-                  {room.is_available ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                  {room.is_available ? 'Available Now' : 'Currently Occupied'}
-                </span>
+                {!room.is_available ? (
+                  <span className="badge badge-accent">
+                    <XCircle size={12} /> Currently Unavailable
+                  </span>
+                ) : room.is_occupied_today ? (
+                  <span className="badge" style={{ backgroundColor: '#fef3c7', color: '#b45309' }}>
+                    <Clock size={12} /> Booked Today (Free from {room.occupied_until})
+                  </span>
+                ) : (
+                  <span className="badge badge-success">
+                    <CheckCircle2 size={12} /> Available Now
+                  </span>
+                )}
                 <span className="badge badge-primary">
                   <Users size={12} />
                   {room.gender_allowed === 'any' ? 'All Genders Allowed' : `${room.gender_allowed.toUpperCase()} Only`}
@@ -487,8 +496,8 @@ export default function RoomDetail() {
 
               <div style={{ borderTop: '1px solid #f1f5f9', borderBottom: '1px solid #f1f5f9', padding: '1rem 0', marginBottom: '1.25rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
-                  <span style={{ color: '#64748b' }}>Stay Type</span>
-                  <span style={{ fontWeight: 600 }}>1–2 Night Budget Stay</span>
+                  <span style={{ color: '#64748b' }}>Stay Duration</span>
+                  <span style={{ fontWeight: 600 }}>1–15 Days Max Stay</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
                   <span style={{ color: '#64748b' }}>Gender Allowed</span>
@@ -531,6 +540,20 @@ export default function RoomDetail() {
                 </div>
               </div>
 
+              {/* Upcoming Reserved Dates Notice */}
+              {Array.isArray(room.upcoming_bookings) && room.upcoming_bookings.length > 0 && (
+                <div style={{ backgroundColor: '#fffbeb', padding: '0.8rem', borderRadius: '8px', marginBottom: '1rem', border: '1px solid #fde68a', fontSize: '0.78rem', color: '#92400e' }}>
+                  <strong style={{ display: 'block', marginBottom: '0.35rem' }}>Reserved Dates:</strong>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                    {room.upcoming_bookings.slice(0, 4).map((b, idx) => (
+                      <span key={idx} style={{ backgroundColor: '#fef3c7', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                        {String(b.check_in).slice(0, 10)} &rarr; {String(b.check_out).slice(0, 10)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Booking CTA */}
               <button
                 disabled={!room.is_available}
@@ -539,7 +562,11 @@ export default function RoomDetail() {
                 onClick={() => setBookingModalOpen(true)}
               >
                 <CalendarCheck size={18} />
-                {room.is_available ? 'Book Exam Stay (Instant Confirm)' : 'Currently Unavailable'}
+                {!room.is_available
+                  ? 'Currently Unavailable'
+                  : room.is_occupied_today
+                  ? `Book Free Dates (From ${room.occupied_until})`
+                  : 'Book Exam Stay (Instant Confirm)'}
               </button>
 
               <p style={{ fontSize: '0.75rem', color: '#94a3b8', textAlign: 'center' }}>
@@ -715,6 +742,14 @@ export default function RoomDetail() {
         room={room}
         isOpen={bookingModalOpen}
         onClose={() => setBookingModalOpen(false)}
+        onBookingConfirmed={async () => {
+          try {
+            const res = await roomService.getRoomById(id);
+            if (res?.room) setRoom(res.room);
+          } catch {
+            // Non-blocking
+          }
+        }}
       />
     </div>
   );

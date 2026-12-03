@@ -1,5 +1,6 @@
 const RoomModel = require('../models/roomModel');
 const { processUploadedImages } = require('../middleware/upload');
+const { getTodayDateString } = require('../utils/dateUtils');
 
 // City coordinate defaults for Indian hubs
 const CITY_COORDINATES = {
@@ -377,6 +378,9 @@ const roomController = {
         min_price,
         max_price,
         amenities,
+        check_in,
+        check_out,
+        available_today,
         sort,
         page = 1,
         limit = 12
@@ -389,6 +393,9 @@ const roomController = {
         min_price,
         max_price,
         amenities,
+        check_in,
+        check_out,
+        available_today,
         sort,
         page,
         limit
@@ -396,6 +403,7 @@ const roomController = {
 
       return res.status(200).json({
         success: true,
+        current_date: getTodayDateString(),
         count: result.rooms.length,
         total: result.total,
         page: result.page,

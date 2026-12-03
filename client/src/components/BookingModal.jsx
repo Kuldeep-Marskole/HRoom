@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { bookingService } from '../services/api';
+import {
+  MAX_STAY_DAYS,
+  getTodayDateString,
+  addDaysToDateString,
+  calculateStayDays,
+  doDateRangesOverlap
+} from '../utils/dateUtils';
 import {
   Calendar,
   IndianRupee,
@@ -18,50 +25,82 @@ import {
   BedDouble
 } from 'lucide-react';
 
-export default function BookingModal({ room, isOpen, onClose }) {
+export default function BookingModal({ room, isOpen, onClose, onBookingConfirmed }) {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
-  // Helper date calculators
-  const getTomorrowStr = () => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
+  const todayStr = getTodayDateString();
+  const getInitialCheckIn = () => {
+    const tomorrow = addDaysToDateString(todayStr, 1);
+    if (room?.occupied_until && room.occupied_until > tomorrow) {
+      return room.occupied_until;
+    }
+    return tomorrow;
   };
 
-  const getDayAfterStr = (fromStr) => {
-    const d = new Date(fromStr || Date.now());
-    d.setDate(d.getDate() + 2);
-    return d.toISOString().split('T')[0];
-  };
-
-  const [checkIn, setCheckIn] = useState(getTomorrowStr());
-  const [checkOut, setCheckOut] = useState(getDayAfterStr(getTomorrowStr()));
+  const [checkIn, setCheckIn] = useState(getInitialCheckIn);
+  const [checkOut, setCheckOut] = useState(() => addDaysToDateString(getInitialCheckIn(), 2));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [bookingConfirmed, setBookingConfirmed] = useState(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      const initialIn = getInitialCheckIn();
+      setCheckIn(initialIn);
+      setCheckOut(addDaysToDateString(initialIn, 2));
+      setError(null);
+      setBookingConfirmed(null);
+    }
+  }, [isOpen, room?.id]);
+
   if (!isOpen) return null;
 
   // Nights calculation
-  const checkInDate = new Date(checkIn);
-  const checkOutDate = new Date(checkOut);
-  const nights = Math.max(1, Math.round((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)));
+  const rawNights = calculateStayDays(checkIn, checkOut);
+  const isInvalidRange = rawNights < 1;
+  const exceedsMaxStay = rawNights > MAX_STAY_DAYS;
+  const nights = Math.max(1, Math.min(MAX_STAY_DAYS, rawNights || 1));
   const pricePerNight = parseFloat(room.price_per_night) || 0;
   const subtotal = pricePerNight * nights;
   const platformFee = 0; // Free for entrance exam candidates
   const totalAmount = subtotal + platformFee;
 
+  const minCheckOutStr = addDaysToDateString(checkIn, 1);
+  const maxCheckOutStr = addDaysToDateString(checkIn, MAX_STAY_DAYS);
+
+  const upcomingBookings = Array.isArray(room.upcoming_bookings) ? room.upcoming_bookings : [];
+  const conflictingBooking = !isInvalidRange
+    ? upcomingBookings.find((b) =>
+        doDateRangesOverlap(
+          checkIn,
+          checkOut,
+          String(b.check_in).slice(0, 10),
+          String(b.check_out).slice(0, 10)
+        )
+      )
+    : null;
+
   // Handle Check-in date change
   const handleCheckInChange = (e) => {
     const newIn = e.target.value;
+    if (!newIn) return;
     setCheckIn(newIn);
-    // If check-out is <= new check-in, push check-out forward
-    if (new Date(checkOut) <= new Date(newIn)) {
-      const nextDay = new Date(newIn);
-      nextDay.setDate(nextDay.getDate() + 1);
-      setCheckOut(nextDay.toISOString().split('T')[0]);
+    setError(null);
+    const diff = calculateStayDays(newIn, checkOut);
+    if (diff < 1) {
+      setCheckOut(addDaysToDateString(newIn, 1));
+    } else if (diff > MAX_STAY_DAYS) {
+      setCheckOut(addDaysToDateString(newIn, MAX_STAY_DAYS));
     }
+  };
+
+  // Handle Check-out date change
+  const handleCheckOutChange = (e) => {
+    const newOut = e.target.value;
+    if (!newOut) return;
+    setCheckOut(newOut);
+    setError(null);
   };
 
   // Launch Checkout (Razorpay or Demo Instant Pay)
@@ -73,6 +112,26 @@ export default function BookingModal({ room, isOpen, onClose }) {
 
     if (user.role === 'owner') {
       setError('Hostel owners cannot place customer bookings. Please use a student account to test booking.');
+      return;
+    }
+
+    if (checkIn < todayStr) {
+      setError('Check-in date cannot be in the past.');
+      return;
+    }
+
+    if (isInvalidRange) {
+      setError('Check-out date must be at least 1 day after check-in date.');
+      return;
+    }
+
+    if (exceedsMaxStay) {
+      setError(`Maximum stay duration is ${MAX_STAY_DAYS} days.`);
+      return;
+    }
+
+    if (conflictingBooking) {
+      setError(`This room is already booked from ${conflictingBooking.check_in} to ${conflictingBooking.check_out}. Please choose different dates.`);
       return;
     }
 
@@ -102,6 +161,7 @@ export default function BookingModal({ room, isOpen, onClose }) {
         });
 
         setBookingConfirmed(verifyRes.booking);
+        onBookingConfirmed?.(verifyRes.booking);
         setLoading(false);
         return;
       }
@@ -134,6 +194,7 @@ export default function BookingModal({ room, isOpen, onClose }) {
             });
 
             setBookingConfirmed(verifyRes.booking);
+            onBookingConfirmed?.(verifyRes.booking);
           } catch (verifyErr) {
             setError(verifyErr.message || 'Payment verification failed.');
           } finally {
@@ -158,8 +219,6 @@ export default function BookingModal({ room, isOpen, onClose }) {
       setLoading(false);
     }
   };
-
-  const todayStr = new Date().toISOString().split('T')[0];
 
   return (
     <div
@@ -360,7 +419,7 @@ export default function BookingModal({ room, isOpen, onClose }) {
             ) : (
               <>
                 {/* Date Selection Grid */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1.25rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.65rem' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
                       <Calendar size={13} style={{ display: 'inline', marginRight: '4px' }} />
@@ -389,18 +448,89 @@ export default function BookingModal({ room, isOpen, onClose }) {
                     <input
                       type="date"
                       value={checkOut}
-                      min={checkIn}
-                      onChange={(e) => setCheckOut(e.target.value)}
+                      min={minCheckOutStr}
+                      max={maxCheckOutStr}
+                      onChange={handleCheckOutChange}
                       style={{
                         width: '100%',
                         padding: '0.55rem',
                         borderRadius: '8px',
-                        border: '1px solid #cbd5e1',
+                        border: exceedsMaxStay || isInvalidRange ? '1px solid #ef4444' : '1px solid #cbd5e1',
                         fontSize: '0.85rem'
                       }}
                     />
                   </div>
                 </div>
+
+                {/* Stay Duration & Booked Dates Info */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem', color: '#64748b', marginBottom: '1rem' }}>
+                  <span>
+                    <Clock size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                    Maximum stay: <strong>{MAX_STAY_DAYS} days</strong>
+                  </span>
+                  {!isInvalidRange && (
+                    <span style={{ fontWeight: 700, color: exceedsMaxStay ? '#dc2626' : '#2563eb' }}>
+                      {rawNights} day{rawNights > 1 ? 's' : ''} selected
+                    </span>
+                  )}
+                </div>
+
+                {(exceedsMaxStay || isInvalidRange || conflictingBooking) && (
+                  <div
+                    style={{
+                      backgroundColor: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      borderRadius: '8px',
+                      padding: '0.65rem 0.85rem',
+                      marginBottom: '1rem',
+                      fontSize: '0.78rem',
+                      color: '#991b1b',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.45rem'
+                    }}
+                  >
+                    <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                    <span>
+                      {isInvalidRange
+                        ? 'Check-out date must be at least 1 day after check-in date.'
+                        : exceedsMaxStay
+                        ? `Maximum stay duration allowed is ${MAX_STAY_DAYS} days.`
+                        : `Unavailable: already booked from ${conflictingBooking.check_in} to ${conflictingBooking.check_out}.`}
+                    </span>
+                  </div>
+                )}
+
+                {upcomingBookings.length > 0 && (
+                  <div
+                    style={{
+                      backgroundColor: '#fffbeb',
+                      border: '1px solid #fde68a',
+                      borderRadius: '8px',
+                      padding: '0.65rem 0.85rem',
+                      marginBottom: '1rem',
+                      fontSize: '0.76rem',
+                      color: '#92400e'
+                    }}
+                  >
+                    <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Already Reserved Dates:</strong>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                      {upcomingBookings.slice(0, 5).map((b, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            backgroundColor: '#fef3c7',
+                            padding: '2px 7px',
+                            borderRadius: '6px',
+                            fontWeight: 600
+                          }}
+                        >
+                          {String(b.check_in).slice(0, 10)} &rarr; {String(b.check_out).slice(0, 10)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Exam Hub Tip */}
                 <div
@@ -469,7 +599,7 @@ export default function BookingModal({ room, isOpen, onClose }) {
                   {/* Razorpay Main CTA */}
                   <button
                     type="button"
-                    disabled={loading}
+                    disabled={loading || isInvalidRange || exceedsMaxStay || Boolean(conflictingBooking)}
                     onClick={() => handleProceedToPayment(false)}
                     className="btn btn-primary btn-lg"
                     style={{ width: '100%', gap: '0.5rem' }}
@@ -487,7 +617,7 @@ export default function BookingModal({ room, isOpen, onClose }) {
                   {/* Instant Demo Test Mode */}
                   <button
                     type="button"
-                    disabled={loading}
+                    disabled={loading || isInvalidRange || exceedsMaxStay || Boolean(conflictingBooking)}
                     onClick={() => handleProceedToPayment(true)}
                     className="btn btn-outline btn-sm"
                     style={{ width: '100%', color: '#059669', borderColor: '#a7f3d0', backgroundColor: '#f0fdf4' }}

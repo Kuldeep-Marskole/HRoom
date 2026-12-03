@@ -1,6 +1,13 @@
 const BookingModel = require('../models/bookingModel');
 const RoomModel = require('../models/roomModel');
 const { createRazorpayOrder, verifyPaymentSignature, keyId } = require('../config/razorpay');
+const {
+  MAX_STAY_DAYS,
+  getTodayDateString,
+  parseDateOnlyToUtcMs,
+  calculateStayDays,
+  summarizeBookings
+} = require('../utils/dateUtils');
 
 /**
  * Booking Controller
@@ -25,10 +32,10 @@ const bookingController = {
         });
       }
 
-      const checkInDate = new Date(check_in);
-      const checkOutDate = new Date(check_out);
+      const checkInMs = parseDateOnlyToUtcMs(check_in);
+      const checkOutMs = parseDateOnlyToUtcMs(check_out);
 
-      if (isNaN(checkInDate.getTime()) || isNaN(checkOutDate.getTime())) {
+      if (checkInMs === null || checkOutMs === null) {
         return res.status(400).json({
           success: false,
           message: 'Invalid check-in or check-out date format. Please use YYYY-MM-DD.'
@@ -36,21 +43,15 @@ const bookingController = {
       }
 
       // Check dates logic (check-in cannot be in past, check-out > check-in)
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const checkInCompare = new Date(check_in);
-      checkInCompare.setHours(0, 0, 0, 0);
-
-      if (checkInCompare < today) {
+      const todayStr = getTodayDateString();
+      if (check_in < todayStr) {
         return res.status(400).json({
           success: false,
           message: 'Check-in date cannot be in the past.'
         });
       }
 
-      const diffMs = checkOutDate.getTime() - checkInDate.getTime();
-      const nights = Math.round(diffMs / (1000 * 60 * 60 * 24));
+      const nights = calculateStayDays(check_in, check_out);
 
       if (nights <= 0) {
         return res.status(400).json({
@@ -59,10 +60,10 @@ const bookingController = {
         });
       }
 
-      if (nights > 30) {
+      if (nights > MAX_STAY_DAYS) {
         return res.status(400).json({
           success: false,
-          message: 'StayNight is tailored for short stays. Maximum reservation length is 30 nights.'
+          message: `StayNight is tailored for short stays. Maximum reservation length is ${MAX_STAY_DAYS} days.`
         });
       }
 
@@ -226,10 +227,16 @@ const bookingController = {
     try {
       const customerId = req.user.id;
       const bookings = await BookingModel.findByCustomerId(customerId);
+      const upcoming_bookings = bookings.filter((b) => b.is_upcoming);
+      const expired_bookings = bookings.filter((b) => b.is_expired);
 
       return res.status(200).json({
         success: true,
+        current_date: getTodayDateString(),
         count: bookings.length,
+        summary: summarizeBookings(bookings),
+        upcoming_bookings,
+        expired_bookings,
         bookings
       });
     } catch (error) {
@@ -246,11 +253,17 @@ const bookingController = {
       const ownerId = req.user.id;
       const reservations = await BookingModel.findByOwnerId(ownerId);
       const stats = await BookingModel.getOwnerStats(ownerId);
+      const upcoming_bookings = reservations.filter((b) => b.is_upcoming);
+      const expired_bookings = reservations.filter((b) => b.is_expired);
 
       return res.status(200).json({
         success: true,
+        current_date: getTodayDateString(),
         count: reservations.length,
         stats,
+        summary: summarizeBookings(reservations),
+        upcoming_bookings,
+        expired_bookings,
         reservations
       });
     } catch (error) {
@@ -313,6 +326,9 @@ const bookingController = {
         }
         if (result.reason === 'already_cancelled') {
           return res.status(400).json({ success: false, message: 'This booking is already cancelled.' });
+        }
+        if (result.reason === 'expired') {
+          return res.status(400).json({ success: false, message: 'Expired bookings cannot be cancelled.' });
         }
       }
 

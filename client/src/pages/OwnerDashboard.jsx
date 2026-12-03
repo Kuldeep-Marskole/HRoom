@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { roomService, bookingService } from '../services/api';
 import AmenitySelector from '../components/AmenitySelector';
 import { getAmenityMeta } from '../constants/amenities';
+import { getTodayDateString, classifyBooking } from '../utils/dateUtils';
 import { 
   PlusCircle, 
   BedDouble, 
@@ -41,6 +42,8 @@ export default function OwnerDashboard() {
   // Reservations state
   const [reservations, setReservations] = useState([]);
   const [ownerStats, setOwnerStats] = useState(null);
+  const [currentDate, setCurrentDate] = useState(getTodayDateString());
+  const [reservationFilter, setReservationFilter] = useState('all'); // 'all' | 'upcoming' | 'expired' | 'cancelled'
   const [loadingReservations, setLoadingReservations] = useState(false);
 
   // Edit amenities modal state
@@ -68,6 +71,7 @@ export default function OwnerDashboard() {
       const res = await bookingService.getOwnerReservations();
       setReservations(res.reservations || []);
       setOwnerStats(res.stats || null);
+      setCurrentDate(res.current_date || getTodayDateString());
     } catch (err) {
       console.warn('Could not fetch reservations:', err.message);
     } finally {
@@ -83,12 +87,19 @@ export default function OwnerDashboard() {
   const handleToggleAvailability = async (room) => {
     setActionLoading(room.id);
     try {
+      const nextAvailable = !room.is_available;
       await roomService.updateRoom(room.id, {
-        is_available: !room.is_available
+        is_available: nextAvailable
       });
       setRooms((prev) =>
         prev.map((r) =>
-          r.id === room.id ? { ...r, is_available: !r.is_available } : r
+          r.id === room.id
+            ? {
+                ...r,
+                is_available: nextAvailable,
+                is_available_today: nextAvailable && !r.is_occupied_today
+              }
+            : r
         )
       );
     } catch (err) {
@@ -149,11 +160,31 @@ export default function OwnerDashboard() {
     }
   };
 
-  // Metric computations
+  // Metric & booking classification computations
+  const todayStr = currentDate || getTodayDateString();
   const totalRooms = rooms.length;
-  const availableRooms = rooms.filter((r) => r.is_available).length;
+  const availableRooms = rooms.filter((r) =>
+    r.is_available_today !== undefined ? r.is_available_today : r.is_available
+  ).length;
   const totalEarnings = ownerStats?.total_earnings ? parseFloat(ownerStats.total_earnings) : 0;
   const confirmedReservationsCount = ownerStats?.confirmed_bookings ? parseInt(ownerStats.confirmed_bookings, 10) : reservations.filter(r => r.status === 'confirmed').length;
+
+  const classifiedReservations = reservations.map((r) => ({
+    ...r,
+    _meta: classifyBooking(r, todayStr)
+  }));
+  const upcomingReservations = classifiedReservations.filter((r) => r._meta.isUpcoming);
+  const expiredReservations = classifiedReservations.filter((r) => r._meta.isExpired);
+  const cancelledReservations = classifiedReservations.filter((r) => r._meta.phase === 'cancelled');
+
+  const filteredReservations =
+    reservationFilter === 'upcoming'
+      ? upcomingReservations
+      : reservationFilter === 'expired'
+      ? expiredReservations
+      : reservationFilter === 'cancelled'
+      ? cancelledReservations
+      : classifiedReservations;
 
   return (
     <div className="container" style={{ padding: '2.5rem 1rem' }}>
@@ -357,10 +388,20 @@ export default function OwnerDashboard() {
                           e.target.src = 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=600&q=80';
                         }}
                       />
-                      <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
-                        <span className={`badge ${room.is_available ? 'badge-success' : 'badge-accent'}`}>
-                          {room.is_available ? 'Available' : 'Occupied / Inactive'}
-                        </span>
+                      <div style={{ position: 'absolute', top: '10px', right: '10px', display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-end' }}>
+                        {!room.is_available ? (
+                          <span className="badge badge-accent">
+                            Inactive / Occupied (Host)
+                          </span>
+                        ) : room.is_occupied_today ? (
+                          <span className="badge" style={{ backgroundColor: '#fef3c7', color: '#b45309' }}>
+                            Booked until {room.occupied_until}
+                          </span>
+                        ) : (
+                          <span className="badge badge-success">
+                            Available Tonight
+                          </span>
+                        )}
                       </div>
                       <div style={{ position: 'absolute', bottom: '10px', left: '10px' }}>
                         <span className="badge" style={{ backgroundColor: 'rgba(15, 23, 42, 0.85)', color: 'white' }}>
@@ -395,6 +436,12 @@ export default function OwnerDashboard() {
                         <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
                           {room.images?.length || 1} Photo{room.images?.length > 1 ? 's' : ''}
                         </span>
+                        {room.upcoming_bookings_count > 0 && (
+                          <span className="badge" style={{ backgroundColor: '#eef2ff', color: '#4338ca', fontSize: '0.75rem' }}>
+                            <CalendarCheck size={12} />
+                            {room.upcoming_bookings_count} Upcoming{room.next_booking_check_in ? ` (Next: ${room.next_booking_check_in})` : ''}
+                          </span>
+                        )}
                       </div>
 
                       {room.description && (
@@ -527,12 +574,48 @@ export default function OwnerDashboard() {
               </p>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {reservations.map((res) => {
+            (() => {
+              const renderReservationCard = (res) => {
                 const cleanPhone = res.customer_phone ? res.customer_phone.replace(/\D/g, '') : '';
                 const whatsappUrl = `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(
-                  `Hello ${res.customer_name}, this is your host from StayNight regarding your upcoming stay at "${res.room_title}" from ${res.check_in} to ${res.check_out}.`
+                  `Hello ${res.customer_name}, this is your host from StayNight regarding your stay at "${res.room_title}" from ${res.check_in} to ${res.check_out}.`
                 )}`;
+
+                let phaseBadge = null;
+                if (res._meta.phase === 'active') {
+                  phaseBadge = (
+                    <span className="badge" style={{ backgroundColor: '#dbeafe', color: '#1d4ed8' }}>
+                      Active Stay
+                    </span>
+                  );
+                } else if (res._meta.phase === 'checking_out_today') {
+                  phaseBadge = (
+                    <span className="badge" style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}>
+                      Checking Out Today
+                    </span>
+                  );
+                } else if (res._meta.phase === 'upcoming') {
+                  phaseBadge = (
+                    <span className="badge" style={{ backgroundColor: '#eef2ff', color: '#4338ca' }}>
+                      Upcoming
+                    </span>
+                  );
+                } else if (res._meta.phase === 'expired') {
+                  phaseBadge = (
+                    <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569' }}>
+                      Expired
+                    </span>
+                  );
+                }
+
+                const borderColor =
+                  res.status === 'cancelled'
+                    ? '#ef4444'
+                    : res._meta.isExpired
+                    ? '#94a3b8'
+                    : res.status === 'confirmed'
+                    ? '#10b981'
+                    : '#f59e0b';
 
                 return (
                   <div
@@ -545,17 +628,22 @@ export default function OwnerDashboard() {
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       gap: '1rem',
-                      borderLeft: res.status === 'confirmed' ? '4px solid #10b981' : '4px solid #f59e0b'
+                      borderLeft: `4px solid ${borderColor}`,
+                      opacity: res._meta.isExpired || res.status === 'cancelled' ? 0.88 : 1
                     }}
                   >
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2563eb' }}>
                           RESERVATION #{res.id}
                         </span>
-                        <span className={`badge ${res.status === 'confirmed' ? 'badge-success' : 'badge-accent'}`}>
+                        <span
+                          className={`badge ${res.status === 'confirmed' ? 'badge-success' : 'badge-accent'}`}
+                          style={res.status === 'cancelled' ? { backgroundColor: '#fee2e2', color: '#991b1b' } : undefined}
+                        >
                           {res.status.toUpperCase()}
                         </span>
+                        {phaseBadge}
                       </div>
                       <h4 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
                         {res.customer_name} &bull; <span style={{ color: '#64748b', fontWeight: 500 }}>{res.room_title}</span>
@@ -599,8 +687,115 @@ export default function OwnerDashboard() {
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <div>
+                  {/* Sub-filter Tabs & Current Date */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '0.75rem',
+                      marginBottom: '1.5rem'
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      {[
+                        { id: 'all', label: 'All Reservations', count: classifiedReservations.length },
+                        { id: 'upcoming', label: 'Upcoming Bookings', count: upcomingReservations.length },
+                        { id: 'expired', label: 'Expired Bookings', count: expiredReservations.length },
+                        { id: 'cancelled', label: 'Cancelled', count: cancelledReservations.length }
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setReservationFilter(tab.id)}
+                          className={`btn btn-sm ${reservationFilter === tab.id ? 'btn-primary' : 'btn-outline'}`}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                        >
+                          <span>{tab.label}</span>
+                          <span
+                            style={{
+                              backgroundColor: reservationFilter === tab.id ? 'rgba(255,255,255,0.2)' : '#f1f5f9',
+                              color: reservationFilter === tab.id ? '#ffffff' : '#475569',
+                              padding: '1px 7px',
+                              borderRadius: '10px',
+                              fontSize: '0.72rem',
+                              fontWeight: 700
+                            }}
+                          >
+                            {tab.count}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                      Updated for date: <strong>{todayStr}</strong>
+                    </span>
+                  </div>
+
+                  {reservationFilter === 'all' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+                      <section>
+                        <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <CalendarCheck size={18} color="#2563eb" /> Upcoming Bookings
+                          <span className="badge badge-primary">{upcomingReservations.length}</span>
+                        </h3>
+                        {upcomingReservations.length === 0 ? (
+                          <div className="card" style={{ padding: '1.25rem', color: '#64748b', fontSize: '0.88rem' }}>
+                            No upcoming guest bookings scheduled from {todayStr}.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            {upcomingReservations.map(renderReservationCard)}
+                          </div>
+                        )}
+                      </section>
+
+                      <section>
+                        <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <Clock size={18} color="#64748b" /> Expired Bookings
+                          <span className="badge" style={{ backgroundColor: '#f1f5f9', color: '#475569' }}>{expiredReservations.length}</span>
+                        </h3>
+                        {expiredReservations.length === 0 ? (
+                          <div className="card" style={{ padding: '1.25rem', color: '#64748b', fontSize: '0.88rem' }}>
+                            No expired guest bookings yet.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            {expiredReservations.map(renderReservationCard)}
+                          </div>
+                        )}
+                      </section>
+
+                      {cancelledReservations.length > 0 && (
+                        <section>
+                          <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <XCircle size={18} color="#ef4444" /> Cancelled Bookings
+                            <span className="badge" style={{ backgroundColor: '#fee2e2', color: '#991b1b' }}>{cancelledReservations.length}</span>
+                          </h3>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            {cancelledReservations.map(renderReservationCard)}
+                          </div>
+                        </section>
+                      )}
+                    </div>
+                  ) : filteredReservations.length === 0 ? (
+                    <div className="card" style={{ padding: '2.5rem 1.5rem', textAlign: 'center', color: '#64748b' }}>
+                      No {reservationFilter} bookings found.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                      {filteredReservations.map(renderReservationCard)}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           )}
         </div>
       )}

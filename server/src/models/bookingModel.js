@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { getTodayDateString, classifyBooking } = require('../utils/dateUtils');
 
 /**
  * Booking Model
@@ -10,15 +11,16 @@ const BookingModel = {
    * Formula: check_in < requested_check_out AND check_out > requested_check_in
    */
   async checkAvailability(roomId, checkIn, checkOut, excludeBookingId = null) {
+    const todayStr = getTodayDateString();
     let query = `
       SELECT id, check_in, check_out, status 
       FROM bookings 
       WHERE room_id = ? 
-        AND status IN ('confirmed', 'pending')
+        AND (status = 'confirmed' OR (status = 'pending' AND check_in >= ?))
         AND check_in < ? 
         AND check_out > ?
     `;
-    const params = [roomId, checkOut, checkIn];
+    const params = [roomId, todayStr, checkOut, checkIn];
 
     if (excludeBookingId) {
       query += ' AND id != ?';
@@ -106,7 +108,10 @@ const BookingModel = {
 
     const { images_json, ...booking } = row;
     booking.images = images.filter(Boolean);
-    return booking;
+    return {
+      ...booking,
+      ...classifyBooking(booking)
+    };
   },
 
   /**
@@ -145,7 +150,11 @@ const BookingModel = {
       [customerId]
     );
 
-    return rows;
+    const todayStr = getTodayDateString();
+    return rows.map((row) => ({
+      ...row,
+      ...classifyBooking(row, todayStr)
+    }));
   },
 
   /**
@@ -183,7 +192,11 @@ const BookingModel = {
       [ownerId]
     );
 
-    return rows;
+    const todayStr = getTodayDateString();
+    return rows.map((row) => ({
+      ...row,
+      ...classifyBooking(row, todayStr)
+    }));
   },
 
   /**
@@ -212,7 +225,7 @@ const BookingModel = {
    */
   async cancelBooking(id, userId, userRole) {
     let query = `
-      SELECT b.id, b.status, b.customer_id, r.owner_id
+      SELECT b.id, b.status, b.check_in, b.check_out, b.customer_id, r.owner_id
       FROM bookings b
       JOIN rooms r ON b.room_id = r.id
       WHERE b.id = ?
@@ -233,6 +246,10 @@ const BookingModel = {
       return { success: false, reason: 'already_cancelled' };
     }
 
+    if (classifyBooking(booking).is_expired) {
+      return { success: false, reason: 'expired' };
+    }
+
     await pool.query('UPDATE bookings SET status = "cancelled" WHERE id = ?', [id]);
     return { success: true, booking };
   },
@@ -241,17 +258,21 @@ const BookingModel = {
    * Get owner revenue and reservation statistics
    */
   async getOwnerStats(ownerId) {
+    const todayStr = getTodayDateString();
     const [stats] = await pool.query(
       `SELECT 
         COUNT(b.id) AS total_bookings,
         SUM(CASE WHEN b.status = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_bookings,
         SUM(CASE WHEN b.status = 'pending' THEN 1 ELSE 0 END) AS pending_bookings,
         SUM(CASE WHEN b.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_bookings,
+        SUM(CASE WHEN b.status != 'cancelled' AND (b.check_out < ? OR (b.status = 'pending' AND b.check_in < ?)) THEN 1 ELSE 0 END) AS expired_bookings,
+        SUM(CASE WHEN b.status != 'cancelled' AND NOT (b.check_out < ? OR (b.status = 'pending' AND b.check_in < ?)) THEN 1 ELSE 0 END) AS upcoming_bookings,
+        SUM(CASE WHEN b.status = 'confirmed' AND b.check_in <= ? AND b.check_out > ? THEN 1 ELSE 0 END) AS active_bookings,
         COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN b.total_amount ELSE 0 END), 0) AS total_earnings
       FROM bookings b
       JOIN rooms r ON b.room_id = r.id
       WHERE r.owner_id = ?`,
-      [ownerId]
+      [todayStr, todayStr, todayStr, todayStr, todayStr, todayStr, ownerId]
     );
 
     return stats[0] || {
@@ -259,6 +280,9 @@ const BookingModel = {
       confirmed_bookings: 0,
       pending_bookings: 0,
       cancelled_bookings: 0,
+      expired_bookings: 0,
+      upcoming_bookings: 0,
+      active_bookings: 0,
       total_earnings: 0
     };
   }
