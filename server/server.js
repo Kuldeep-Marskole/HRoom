@@ -3,6 +3,7 @@ dotenv.config();
 
 const app = require('./src/app');
 const { testConnection } = require('./src/config/db');
+const RoomModel = require('./src/models/roomModel');
 
 const PORT = Number(process.env.PORT) || 5000;
 
@@ -13,6 +14,12 @@ async function startServer() {
 
   // Test MySQL connection at startup
   await testConnection();
+
+  try {
+    await RoomModel.ensureLocationColumns();
+  } catch (err) {
+    console.warn('Could not verify room location columns at startup:', err.message);
+  }
 
   app.listen(PORT, () => {
     console.log(` StayNight API Server is running on: http://localhost:${PORT}`);

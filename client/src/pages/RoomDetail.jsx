@@ -315,8 +315,13 @@ export default function RoomDetail() {
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#64748b', fontSize: '0.95rem' }}>
                 <MapPin size={18} color="#2563eb" style={{ flexShrink: 0 }} />
-                <span>{room.address}, {room.city}</span>
+                <span>{[room.address, room.city, room.state, room.pincode].filter(Boolean).join(', ')}</span>
               </div>
+              {room.landmark && (
+                <div style={{ color: '#475569', fontSize: '0.85rem', marginTop: '0.35rem', paddingLeft: '1.6rem' }}>
+                  <strong>Landmark:</strong> {room.landmark}
+                </div>
+              )}
             </div>
 
             {/* Room Amenities Grid */}

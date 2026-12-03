@@ -332,9 +332,14 @@ export default function OwnerDashboard() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#64748b', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
                         <MapPin size={15} style={{ flexShrink: 0 }} />
                         <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {room.address}, {room.city}
+                          {[room.address, room.city, room.state, room.pincode].filter(Boolean).join(', ')}
                         </span>
                       </div>
+                      {room.landmark && (
+                        <p style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '0.5rem' }}>
+                          Landmark: {room.landmark}
+                        </p>
+                      )}
 
                       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
                         <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>

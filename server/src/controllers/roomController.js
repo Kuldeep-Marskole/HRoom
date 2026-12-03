@@ -43,6 +43,9 @@ const roomController = {
         price_per_night,
         address,
         city,
+        state,
+        pincode,
+        landmark,
         latitude,
         longitude,
         gender_allowed = 'any'
@@ -53,6 +56,14 @@ const roomController = {
         return res.status(400).json({
           success: false,
           message: 'Title, price per night, address, and city are required.'
+        });
+      }
+
+      const trimmedLandmark = typeof landmark === 'string' ? landmark.trim() : '';
+      if (trimmedLandmark.length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: 'Landmark must be 100 characters or fewer.'
         });
       }
 
@@ -68,7 +79,15 @@ const roomController = {
       let lat = parseFloat(latitude);
       let lng = parseFloat(longitude);
 
-      if (isNaN(lat) || isNaN(lng) || (lat === 0 && lng === 0)) {
+      if (
+        isNaN(lat) ||
+        isNaN(lng) ||
+        (lat === 0 && lng === 0) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
         const cityLookup = Object.keys(CITY_COORDINATES).find(
           (c) => c.toLowerCase() === city.trim().toLowerCase()
         );
@@ -118,6 +137,9 @@ const roomController = {
         price_per_night: parsedPrice,
         address: address.trim(),
         city: city.trim(),
+        state: typeof state === 'string' && state.trim() ? state.trim() : null,
+        pincode: typeof pincode === 'string' && pincode.trim() ? pincode.trim() : null,
+        landmark: trimmedLandmark || null,
         latitude: lat,
         longitude: lng,
         gender_allowed: ['male', 'female', 'any'].includes(gender_allowed) ? gender_allowed : 'any'
@@ -219,11 +241,21 @@ const roomController = {
         price_per_night,
         address,
         city,
+        state,
+        pincode,
+        landmark,
         latitude,
         longitude,
         is_available,
         gender_allowed
       } = req.body;
+
+      if (landmark !== undefined && typeof landmark === 'string' && landmark.trim().length > 100) {
+        return res.status(400).json({
+          success: false,
+          message: 'Landmark must be 100 characters or fewer.'
+        });
+      }
 
       const updateData = {};
       if (title !== undefined) updateData.title = title.trim();
@@ -231,6 +263,9 @@ const roomController = {
       if (price_per_night !== undefined) updateData.price_per_night = parseFloat(price_per_night);
       if (address !== undefined) updateData.address = address.trim();
       if (city !== undefined) updateData.city = city.trim();
+      if (state !== undefined) updateData.state = typeof state === 'string' && state.trim() ? state.trim() : null;
+      if (pincode !== undefined) updateData.pincode = typeof pincode === 'string' && pincode.trim() ? pincode.trim() : null;
+      if (landmark !== undefined) updateData.landmark = typeof landmark === 'string' && landmark.trim() ? landmark.trim() : null;
       if (latitude !== undefined) updateData.latitude = parseFloat(latitude);
       if (longitude !== undefined) updateData.longitude = parseFloat(longitude);
       if (is_available !== undefined) updateData.is_available = Boolean(is_available);

@@ -42,8 +42,9 @@ export default function Home() {
 
   // Hero Quick Search State
   const [heroSearch, setHeroSearch] = useState('');
-  const [heroCity, setHeroCity] = useState('All');
+  const [heroCity, setHeroCity] = useState('');
   const [heroGender, setHeroGender] = useState('any');
+  const [availableCities, setAvailableCities] = useState([]);
 
   const fetchHealth = async () => {
     setLoading(true);
@@ -70,16 +71,28 @@ export default function Home() {
     }
   };
 
+  const fetchCities = async () => {
+    try {
+      const res = await roomService.getCities();
+      setAvailableCities(res.cities || []);
+    } catch {
+      // Non-blocking
+    }
+  };
+
   useEffect(() => {
     fetchHealth();
     fetchRecentRooms();
+    fetchCities();
   }, []);
 
   const handleHeroSearchSubmit = (e) => {
     e.preventDefault();
     const params = new URLSearchParams();
     if (heroSearch.trim()) params.set('search', heroSearch.trim());
-    if (heroCity && heroCity !== 'All') params.set('city', heroCity);
+    if (heroCity.trim() && heroCity.trim().toLowerCase() !== 'all') {
+      params.set('city', heroCity.trim());
+    }
     if (heroGender && heroGender !== 'any') params.set('gender_allowed', heroGender);
     navigate(`/rooms?${params.toString()}`);
   };
@@ -141,29 +154,30 @@ export default function Home() {
 
               <div style={{ textAlign: 'left' }}>
                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.35rem' }}>
-                  SELECT CITY
+                  CITY (CHOOSE OR TYPE)
                 </label>
-                <select
+                <input
+                  type="text"
+                  list="home-dynamic-cities"
                   value={heroCity}
                   onChange={(e) => setHeroCity(e.target.value)}
+                  placeholder="All Cities (or type any city)"
                   style={{
                     width: '100%',
                     padding: '0.55rem 0.75rem',
                     borderRadius: '8px',
                     border: '1px solid #cbd5e1',
                     fontSize: '0.85rem',
-                    backgroundColor: '#ffffff',
-                    cursor: 'pointer'
+                    backgroundColor: '#ffffff'
                   }}
-                >
-                  <option value="All">All Indian Cities</option>
-                  <option value="Kota">Kota (Coaching Hub)</option>
-                  <option value="New Delhi">New Delhi (DU / NCR)</option>
-                  <option value="Bengaluru">Bengaluru (Whitefield / IISc)</option>
-                  <option value="Mumbai">Mumbai (IIT Powai / Central)</option>
-                  <option value="Pune">Pune (COEP / Shivajinagar)</option>
-                  <option value="Jaipur">Jaipur (MNIT)</option>
-                </select>
+                />
+                <datalist id="home-dynamic-cities">
+                  {availableCities.map((c) => (
+                    <option key={c.city} value={c.city}>
+                      {c.state ? `${c.city}, ${c.state}` : c.city} ({c.room_count} {c.room_count === 1 ? 'room' : 'rooms'})
+                    </option>
+                  ))}
+                </datalist>
               </div>
 
               <div style={{ textAlign: 'left' }}>
@@ -252,7 +266,15 @@ export default function Home() {
           </div>
 
           <div className="grid grid-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
-            {QUICK_CITIES.map((c) => (
+            {(availableCities.length > 0
+              ? availableCities.slice(0, 8).map((c, idx) => ({
+                  name: c.city,
+                  tag: c.state || 'Verified Student & Exam Stays',
+                  count: `${c.room_count} ${c.room_count === 1 ? 'Room' : 'Rooms'}`,
+                  img: QUICK_CITIES[idx % QUICK_CITIES.length].img
+                }))
+              : QUICK_CITIES
+            ).map((c) => (
               <Link
                 key={c.name}
                 to={`/rooms?city=${encodeURIComponent(c.name)}`}

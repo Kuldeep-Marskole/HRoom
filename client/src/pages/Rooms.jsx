@@ -20,8 +20,6 @@ import {
   AlertCircle
 } from 'lucide-react';
 
-const POPULAR_CITIES = ['All', 'Kota', 'New Delhi', 'Bengaluru', 'Mumbai', 'Pune', 'Jaipur'];
-
 const PRICE_PRESETS = [
   { label: 'All Budgets', min: '', max: '' },
   { label: 'Under ₹500', min: '', max: '500' },
@@ -237,10 +235,10 @@ export default function Rooms() {
               </button>
             </form>
 
-            {/* Popular City Filter Pills */}
+            {/* Dynamic City Filter Pills */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>Exam Hubs:</span>
-              {POPULAR_CITIES.map((city) => {
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b' }}>Cities:</span>
+              {['All', ...citiesList.map((c) => c.city)].map((city) => {
                 const isActive = selectedCity.toLowerCase() === city.toLowerCase();
                 return (
                   <button
@@ -381,34 +379,37 @@ export default function Rooms() {
                 )}
               </div>
 
-              {/* City Selection */}
+              {/* Dynamic City Selection */}
               <div style={{ marginBottom: '1.25rem' }}>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#475569', marginBottom: '0.4rem' }}>
-                  City / Location
-                </label>
-                <select
-                  value={selectedCity}
-                  onChange={(e) => handleCitySelect(e.target.value)}
-                  style={{ width: '100%', padding: '0.5rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
-                >
-                  <option value="All">All Cities</option>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569' }}>
+                    City / Location
+                  </label>
+                  {selectedCity !== 'All' && (
+                    <button
+                      type="button"
+                      onClick={() => handleCitySelect('All')}
+                      style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      All Cities
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  list="rooms-dynamic-cities"
+                  value={selectedCity === 'All' ? '' : selectedCity}
+                  onChange={(e) => handleCitySelect(e.target.value || 'All')}
+                  placeholder="Type or choose any city..."
+                  style={{ width: '100%', padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                />
+                <datalist id="rooms-dynamic-cities">
                   {citiesList.map((c) => (
                     <option key={c.city} value={c.city}>
-                      {c.city} ({c.room_count} {c.room_count === 1 ? 'room' : 'rooms'})
+                      {c.state ? `${c.city}, ${c.state}` : c.city} ({c.room_count} {c.room_count === 1 ? 'room' : 'rooms'})
                     </option>
                   ))}
-                  {/* Fallback to hardcoded list if citiesList not loaded */}
-                  {citiesList.length === 0 && (
-                    <>
-                      <option value="Kota">Kota</option>
-                      <option value="New Delhi">New Delhi</option>
-                      <option value="Bengaluru">Bengaluru</option>
-                      <option value="Mumbai">Mumbai</option>
-                      <option value="Pune">Pune</option>
-                      <option value="Jaipur">Jaipur</option>
-                    </>
-                  )}
-                </select>
+                </datalist>
               </div>
 
               {/* Gender Policy Tabs */}

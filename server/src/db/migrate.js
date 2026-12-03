@@ -38,6 +38,24 @@ async function runMigration() {
     // Select the database to inspect tables
     await connection.query(`USE \`${dbName}\`;`);
 
+    // Ensure location columns (state, pincode, landmark) exist on pre-existing rooms tables
+    const locationColumns = [
+      { name: 'state', ddl: 'VARCHAR(100) DEFAULT NULL AFTER city' },
+      { name: 'pincode', ddl: 'VARCHAR(20) DEFAULT NULL AFTER state' },
+      { name: 'landmark', ddl: 'VARCHAR(100) DEFAULT NULL AFTER pincode' }
+    ];
+    for (const col of locationColumns) {
+      const [cols] = await connection.query(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'rooms' AND COLUMN_NAME = ?`,
+        [dbName, col.name]
+      );
+      if (cols.length === 0) {
+        await connection.query(`ALTER TABLE rooms ADD COLUMN ${col.name} ${col.ddl};`);
+        console.log(`      Added missing column 'rooms.${col.name}'.`);
+      }
+    }
+
     console.log('[3/3] Verifying created tables...');
     const [tables] = await connection.query('SHOW TABLES;');
     const tableKey = `Tables_in_${dbName}`;

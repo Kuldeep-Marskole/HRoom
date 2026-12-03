@@ -6,6 +6,28 @@ const { pool } = require('../config/db');
  */
 const RoomModel = {
   /**
+   * Ensure optional location columns (state, pincode, landmark) exist on rooms table
+   */
+  async ensureLocationColumns() {
+    const columns = [
+      { name: 'state', ddl: 'VARCHAR(100) DEFAULT NULL AFTER city' },
+      { name: 'pincode', ddl: 'VARCHAR(20) DEFAULT NULL AFTER state' },
+      { name: 'landmark', ddl: 'VARCHAR(100) DEFAULT NULL AFTER pincode' }
+    ];
+
+    for (const col of columns) {
+      const [rows] = await pool.query(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rooms' AND COLUMN_NAME = ?`,
+        [col.name]
+      );
+      if (rows.length === 0) {
+        await pool.query(`ALTER TABLE rooms ADD COLUMN ${col.name} ${col.ddl}`);
+      }
+    }
+  },
+
+  /**
    * Create a new room listing
    */
   async createRoom({
@@ -15,14 +37,17 @@ const RoomModel = {
     price_per_night,
     address,
     city,
+    state = null,
+    pincode = null,
+    landmark = null,
     latitude,
     longitude,
     gender_allowed = 'any'
   }) {
     const [result] = await pool.query(
       `INSERT INTO rooms 
-        (owner_id, title, description, price_per_night, address, city, latitude, longitude, gender_allowed)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (owner_id, title, description, price_per_night, address, city, state, pincode, landmark, latitude, longitude, gender_allowed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         owner_id,
         title,
@@ -30,6 +55,9 @@ const RoomModel = {
         price_per_night,
         address,
         city,
+        state || null,
+        pincode || null,
+        landmark || null,
         latitude,
         longitude,
         gender_allowed
@@ -129,6 +157,9 @@ const RoomModel = {
       'price_per_night',
       'address',
       'city',
+      'state',
+      'pincode',
+      'landmark',
       'latitude',
       'longitude',
       'is_available',
@@ -184,9 +215,9 @@ const RoomModel = {
     const params = [];
 
     if (search && search.trim()) {
-      whereClause += ' AND (r.title LIKE ? OR r.description LIKE ? OR r.address LIKE ? OR r.city LIKE ?)';
+      whereClause += ' AND (r.title LIKE ? OR r.description LIKE ? OR r.address LIKE ? OR r.city LIKE ? OR r.state LIKE ? OR r.pincode LIKE ? OR r.landmark LIKE ?)';
       const s = `%${search.trim()}%`;
-      params.push(s, s, s, s);
+      params.push(s, s, s, s, s, s, s);
     }
 
     if (city && city.trim() && city.toLowerCase() !== 'all') {
@@ -278,7 +309,7 @@ const RoomModel = {
    */
   async getDistinctCities() {
     const [rows] = await pool.query(`
-      SELECT city, COUNT(*) as room_count
+      SELECT city, MAX(state) AS state, COUNT(*) as room_count
       FROM rooms
       WHERE is_available = TRUE
       GROUP BY city
